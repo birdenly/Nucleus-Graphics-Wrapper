@@ -28,6 +28,7 @@ struct Config {
     bool fakeForeground          = true;
     bool blockDeactivateMessages = true;
     bool unconfineCursor         = true;
+    bool preventMouseHijack      = true;  // Blocks SetCursorPos/SetCapture when unfocused + forces DirectInput DISCL_NONEXCLUSIVE
     bool hideCursor              = false;
     bool autoHideCursor          = false; // Hide cursor after inactivity, show on mouse move
 
@@ -37,6 +38,7 @@ struct Config {
     bool hookD3D8               = true;  // DX8 (x86)
     bool d3d8to9                = false; // Delegate Direct3DCreate8 to d3d8to9.dll (x86)
     bool hookDDraw              = true;  // DirectDraw / D3D6 / D3D7 (x86)
+    bool ddrawTo9               = false; // Delegate DirectDrawCreate(Ex) to ddraw_d3d9.dll (x86)
     bool hookOpenGL             = true;  // OpenGL
 
     // [Input.XInput]

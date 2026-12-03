@@ -2,6 +2,7 @@
 #include "d3d8_hooks.hpp"
 #include "d3d9_hooks.hpp"
 #include "ddraw_hooks.hpp"
+#include "dinput_hooks.hpp"
 #include "dxgi_hooks.hpp"
 #include "fps_limiter.hpp"
 #include "log.hpp"
@@ -46,6 +47,7 @@ DWORD WINAPI WatcherThread(void*) {
         if (TryInstallDDrawHooks())  g_status.fetch_or(DDrawReady);
         if (TryInstallOpenGLHooks()) g_status.fetch_or(OpenGLReady);
         if (TryInstallXInputHooks()) g_status.fetch_or(XInputReady);
+        TryInstallDInputHooks();
         TickAutoHideCursor();
         Sleep(50);
     }
@@ -106,6 +108,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
         if (ngw::TryInstallDDrawHooks())  ngw::g_status.fetch_or(ngw::DDrawReady);
         if (ngw::TryInstallOpenGLHooks()) ngw::g_status.fetch_or(ngw::OpenGLReady);
         if (ngw::TryInstallXInputHooks()) ngw::g_status.fetch_or(ngw::XInputReady);
+        ngw::TryInstallDInputHooks();
 
         HANDLE t = CreateThread(nullptr, 0, ngw::WatcherThread, nullptr, 0, nullptr);
         if (t) CloseHandle(t);

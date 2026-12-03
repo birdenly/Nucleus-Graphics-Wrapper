@@ -37,6 +37,8 @@ using GetActiveWindow_t        = HWND (WINAPI*)();
 using GetFocus_t               = HWND (WINAPI*)();
 using ClipCursor_t             = BOOL (WINAPI*)(const RECT*);
 using ShowCursor_t             = int (WINAPI*)(BOOL);
+using SetCursorPos_t           = BOOL (WINAPI*)(int, int);
+using SetCapture_t             = HWND (WINAPI*)(HWND);
 
 CreateWindowExA_t          o_CreateWindowExA          = nullptr;
 CreateWindowExW_t          o_CreateWindowExW          = nullptr;
@@ -58,6 +60,8 @@ GetActiveWindow_t          o_GetActiveWindow          = nullptr;
 GetFocus_t                 o_GetFocus                 = nullptr;
 ClipCursor_t               o_ClipCursor               = nullptr;
 ShowCursor_t               o_ShowCursor               = nullptr;
+SetCursorPos_t             o_SetCursorPos             = nullptr;
+SetCapture_t               o_SetCapture               = nullptr;
 
 constexpr LONG_PTR kBorderMask = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_DLGFRAME;
 
@@ -326,6 +330,30 @@ int WINAPI Hk_ShowCursor(BOOL show) {
     return o_ShowCursor(show);
 }
 
+BOOL WINAPI Hk_SetCursorPos(int x, int y) {
+    if (g_cfg.preventMouseHijack) {
+        HWND game = g_gameWnd.load(std::memory_order_acquire);
+        HWND realFg = RealGetForegroundWindow();
+        if (game && realFg && realFg != game) {
+            LogOnce("block_setcursorpos", "[Focus] Blocked SetCursorPos while unfocused (anti mouse-hijack)");
+            return TRUE;
+        }
+    }
+    return o_SetCursorPos(x, y);
+}
+
+HWND WINAPI Hk_SetCapture(HWND hwnd) {
+    if (g_cfg.preventMouseHijack) {
+        HWND game = g_gameWnd.load(std::memory_order_acquire);
+        HWND realFg = RealGetForegroundWindow();
+        if (game && realFg && realFg != game) {
+            LogOnce("block_setcapture", "[Focus] Blocked SetCapture while unfocused");
+            return nullptr;
+        }
+    }
+    return o_SetCapture(hwnd);
+}
+
 template <typename T>
 void HookUser32(const char* name, void* detour, T* orig) {
     MH_STATUS s = MH_CreateHookApi(L"user32.dll", name, detour, reinterpret_cast<void**>(orig));
@@ -426,6 +454,8 @@ void InstallWindowHooks() {
     HookUser32("GetFocus",                 reinterpret_cast<void*>(&Hk_GetFocus),                 &o_GetFocus);
     HookUser32("ClipCursor",               reinterpret_cast<void*>(&Hk_ClipCursor),               &o_ClipCursor);
     HookUser32("ShowCursor",               reinterpret_cast<void*>(&Hk_ShowCursor),               &o_ShowCursor);
+    HookUser32("SetCursorPos",             reinterpret_cast<void*>(&Hk_SetCursorPos),             &o_SetCursorPos);
+    HookUser32("SetCapture",               reinterpret_cast<void*>(&Hk_SetCapture),               &o_SetCapture);
 
     Log("[Window] Win32 Window, Display, Focus, and Cursor hooks installed");
 }
