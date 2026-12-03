@@ -43,6 +43,7 @@ DWORD WINAPI WatcherThread(void*) {
         if (TryInstallD3D8Hooks())   g_status.fetch_or(D3D8Ready);
         if (TryInstallOpenGLHooks()) g_status.fetch_or(OpenGLReady);
         if (TryInstallXInputHooks()) g_status.fetch_or(XInputReady);
+        TickAutoHideCursor();
         Sleep(50);
     }
     return 0;
@@ -78,11 +79,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
         GetModuleFileNameW(nullptr, exePath, DWORD(std::size(exePath)));
         ngw::Log("==== Nucleus-Graphics-Wrapper %s loaded in %s ====",
                  NGW_GetVersion(), ngw::Narrow(ngw::FileNameOf(exePath)).c_str());
-        ngw::Log("Config: ForceWindowed=%d Borderless=%d OverrideRes=%d (%dx%d) FPSLimit=%.2f BgFPS=%.2f VSync=%d FakeFocus=%d UnconfineCursor=%d",
-                 ngw::g_cfg.forceWindowed, ngw::g_cfg.borderless, ngw::g_cfg.overrideResolution,
-                 ngw::g_cfg.width, ngw::g_cfg.height, ngw::g_cfg.fpsLimit,
-                 ngw::g_cfg.backgroundFpsLimit, ngw::g_cfg.vsync,
-                 ngw::g_cfg.fakeForeground, ngw::g_cfg.unconfineCursor);
+        ngw::Log("Config: ForceWindowed=%d Borderless=%d Res=%dx%d Pos=%d,%d FPSLimit=%.2f BgFPS=%.2f VSync=%d FakeFocus=%d AutoHideCursor=%d",
+                 ngw::g_cfg.forceWindowed, ngw::g_cfg.borderless,
+                 ngw::g_cfg.width, ngw::g_cfg.height, ngw::g_cfg.posX, ngw::g_cfg.posY,
+                 ngw::g_cfg.fpsLimit, ngw::g_cfg.backgroundFpsLimit, ngw::g_cfg.vsync,
+                 ngw::g_cfg.fakeForeground, ngw::g_cfg.autoHideCursor);
 
         MH_STATUS s = MH_Initialize();
         if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED) {

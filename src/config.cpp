@@ -43,18 +43,15 @@ void LoadConfig(const std::wstring& iniPath) {
     // [Window]
     g_cfg.forceWindowed          = ReadBool(p, L"Window", L"ForceWindowed", true);
     g_cfg.borderless             = ReadBool(p, L"Window", L"Borderless", true);
-    g_cfg.overrideResolution     = ReadBool(p, L"Window", L"OverrideResolution", false);
     g_cfg.width                  = ReadInt(p,  L"Window", L"Width", 0);
     g_cfg.height                 = ReadInt(p,  L"Window", L"Height", 0);
-    g_cfg.overridePosition       = ReadBool(p, L"Window", L"OverridePosition", false);
     g_cfg.posX                   = ReadInt(p,  L"Window", L"PosX", 0);
     g_cfg.posY                   = ReadInt(p,  L"Window", L"PosY", 0);
     g_cfg.alwaysOnTop            = ReadBool(p, L"Window", L"AlwaysOnTop", false);
     g_cfg.lockWindowStyle        = ReadBool(p, L"Window", L"LockWindowStyle", true);
     g_cfg.spoofDisplayResolution = ReadBool(p, L"Window", L"SpoofDisplayResolution", false);
 
-    if (g_cfg.width <= 0 || g_cfg.height <= 0) {
-        g_cfg.overrideResolution = false;
+    if (!g_cfg.hasResolutionOverride()) {
         g_cfg.spoofDisplayResolution = false;
     }
 
@@ -69,6 +66,7 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.blockDeactivateMessages = ReadBool(p, L"Focus", L"BlockDeactivateMessages", true);
     g_cfg.unconfineCursor         = ReadBool(p, L"Focus", L"UnconfineCursor", true);
     g_cfg.hideCursor              = ReadBool(p, L"Focus", L"HideCursor", false);
+    g_cfg.autoHideCursor          = ReadBool(p, L"Focus", L"AutoHideCursor", false);
 
     // [Graphics]
     g_cfg.hookDXGI   = ReadBool(p, L"Graphics", L"HookDXGI", true);
@@ -78,17 +76,14 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.hookOpenGL = ReadBool(p, L"Graphics", L"HookOpenGL", true);
 
     // [Input.XInput]
-    g_cfg.xinputEnable        = ReadBool(p, L"Input.XInput", L"Enable", false);
-    g_cfg.xinputRehook        = ReadBool(p, L"Input.XInput", L"Rehook", false);
-    g_cfg.xinputRemapToSlot0  = ReadBool(p, L"Input.XInput", L"RemapToPlayerOne", true);
-    g_cfg.xinputDisableRumble = ReadBool(p, L"Input.XInput", L"DisableRumble", false);
+    g_cfg.xinputEnable = ReadBool(p, L"Input.XInput", L"Enable", false);
+    g_cfg.xinputRehook = ReadBool(p, L"Input.XInput", L"Rehook", false);
 
     wchar_t slotsBuf[128]{};
     GetPrivateProfileStringW(L"Input.XInput", L"AllowedSlots", L"0,1,2,3", slotsBuf, 128, p);
-    g_cfg.xinputAllowedCount = 0;
-    bool seen[4]{};
+    for (int i = 0; i < 4; ++i) g_cfg.xinputAllowed[i] = false;
     const wchar_t* cur = slotsBuf;
-    while (*cur && g_cfg.xinputAllowedCount < 4) {
+    while (*cur) {
         while (*cur == L' ' || *cur == L'\t' || *cur == L',') ++cur;
         if (!*cur) break;
         wchar_t* end = nullptr;
@@ -97,10 +92,7 @@ void LoadConfig(const std::wstring& iniPath) {
             ++cur;
             continue;
         }
-        if (val >= 0 && val <= 3 && !seen[val]) {
-            seen[val] = true;
-            g_cfg.xinputAllowedSlots[g_cfg.xinputAllowedCount++] = static_cast<int>(val);
-        }
+        if (val >= 0 && val <= 3) g_cfg.xinputAllowed[val] = true;
         cur = end;
     }
 }

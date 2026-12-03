@@ -9,6 +9,8 @@ namespace ngw {
 namespace {
 
 std::atomic<HWND> g_gameWnd{nullptr};
+std::atomic<ULONGLONG> g_lastMouseTick{0};
+std::atomic<bool> g_cursorAutoHidden{false};
 thread_local bool g_inInternalWindowOp = false;
 
 SRWLOCK g_wndProcLock = SRWLOCK_INIT;
@@ -80,28 +82,43 @@ LONG_PTR SanitizeBorderlessExStyle(LONG_PTR exStyle) {
 }
 
 LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (g_cfg.blockDeactivateMessages && IsTargetWindow(hwnd)) {
-        switch (msg) {
-            case WM_ACTIVATE:
-                if (LOWORD(wParam) == WA_INACTIVE) {
-                    LogOnce("wndproc_activate", "[Focus] Blocked WM_ACTIVATE(WA_INACTIVE)");
+    if (IsTargetWindow(hwnd)) {
+        if (g_cfg.autoHideCursor) {
+            if (msg == WM_MOUSEMOVE || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_MOUSEWHEEL) {
+                g_lastMouseTick.store(GetTickCount64(), std::memory_order_relaxed);
+                g_cursorAutoHidden.store(false, std::memory_order_relaxed);
+            } else if (msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT && g_cursorAutoHidden.load(std::memory_order_relaxed)) {
+                SetCursor(nullptr);
+                return TRUE;
+            }
+        }
+        if (g_cfg.hideCursor && msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT) {
+            SetCursor(nullptr);
+            return TRUE;
+        }
+        if (g_cfg.blockDeactivateMessages) {
+            switch (msg) {
+                case WM_ACTIVATE:
+                    if (LOWORD(wParam) == WA_INACTIVE) {
+                        LogOnce("wndproc_activate", "[Focus] Blocked WM_ACTIVATE(WA_INACTIVE)");
+                        return 0;
+                    }
+                    break;
+                case WM_ACTIVATEAPP:
+                    if (wParam == FALSE) {
+                        LogOnce("wndproc_activateapp", "[Focus] Blocked WM_ACTIVATEAPP(FALSE)");
+                        return 0;
+                    }
+                    break;
+                case WM_NCACTIVATE:
+                    if (wParam == FALSE) return TRUE;
+                    break;
+                case WM_KILLFOCUS:
+                    LogOnce("wndproc_killfocus", "[Focus] Blocked WM_KILLFOCUS");
                     return 0;
-                }
-                break;
-            case WM_ACTIVATEAPP:
-                if (wParam == FALSE) {
-                    LogOnce("wndproc_activateapp", "[Focus] Blocked WM_ACTIVATEAPP(FALSE)");
-                    return 0;
-                }
-                break;
-            case WM_NCACTIVATE:
-                if (wParam == FALSE) return TRUE;
-                break;
-            case WM_KILLFOCUS:
-                LogOnce("wndproc_killfocus", "[Focus] Blocked WM_KILLFOCUS");
-                return 0;
-            default:
-                break;
+                default:
+                    break;
+            }
         }
     }
 
@@ -116,7 +133,7 @@ LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 }
 
 void SubclassGameWindow(HWND hwnd) {
-    if (!g_cfg.blockDeactivateMessages || !hwnd || !IsWindow(hwnd)) return;
+    if ((!g_cfg.blockDeactivateMessages && !g_cfg.autoHideCursor && !g_cfg.hideCursor) || !hwnd || !IsWindow(hwnd)) return;
     if (GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId()) {
         // SetWindowLongPtrW for GWL_WNDPROC is safe across threads in the same process on Windows,
         // but check if already subclassed first.
@@ -143,8 +160,8 @@ HWND WINAPI Hk_CreateWindowExA(DWORD exStyle, LPCSTR cls, LPCSTR title, DWORD st
             style = static_cast<DWORD>(SanitizeBorderlessStyle(style));
             exStyle = static_cast<DWORD>(SanitizeBorderlessExStyle(exStyle));
         }
-        if (g_cfg.overrideResolution) { w = g_cfg.width; h = g_cfg.height; }
-        if (g_cfg.overridePosition)   { x = g_cfg.posX;  y = g_cfg.posY; }
+        if (g_cfg.hasResolutionOverride()) { w = g_cfg.width; h = g_cfg.height; }
+        if (g_cfg.hasPositionOverride())   { x = g_cfg.posX;  y = g_cfg.posY; }
     }
     HWND hwnd = o_CreateWindowExA(exStyle, cls, title, style, x, y, w, h, parent, menu, inst, param);
     if (hwnd && !parent && !(style & WS_CHILD) && w >= 320 && h >= 200 && !g_gameWnd.load()) {
@@ -160,8 +177,8 @@ HWND WINAPI Hk_CreateWindowExW(DWORD exStyle, LPCWSTR cls, LPCWSTR title, DWORD 
             style = static_cast<DWORD>(SanitizeBorderlessStyle(style));
             exStyle = static_cast<DWORD>(SanitizeBorderlessExStyle(exStyle));
         }
-        if (g_cfg.overrideResolution) { w = g_cfg.width; h = g_cfg.height; }
-        if (g_cfg.overridePosition)   { x = g_cfg.posX;  y = g_cfg.posY; }
+        if (g_cfg.hasResolutionOverride()) { w = g_cfg.width; h = g_cfg.height; }
+        if (g_cfg.hasPositionOverride())   { x = g_cfg.posX;  y = g_cfg.posY; }
     }
     HWND hwnd = o_CreateWindowExW(exStyle, cls, title, style, x, y, w, h, parent, menu, inst, param);
     if (hwnd && !parent && !(style & WS_CHILD) && w >= 320 && h >= 200 && !g_gameWnd.load()) {
@@ -206,11 +223,11 @@ LONG_PTR WINAPI Hk_SetWindowLongPtrW(HWND hwnd, int idx, LONG_PTR val) {
 
 BOOL WINAPI Hk_SetWindowPos(HWND hwnd, HWND after, int x, int y, int cx, int cy, UINT flags) {
     if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
-        if (g_cfg.overrideResolution && !(flags & SWP_NOSIZE)) {
+        if (g_cfg.hasResolutionOverride() && !(flags & SWP_NOSIZE)) {
             cx = g_cfg.width;
             cy = g_cfg.height;
         }
-        if (g_cfg.overridePosition && !(flags & SWP_NOMOVE)) {
+        if (g_cfg.hasPositionOverride() && !(flags & SWP_NOMOVE)) {
             x = g_cfg.posX;
             y = g_cfg.posY;
         }
@@ -224,8 +241,8 @@ BOOL WINAPI Hk_SetWindowPos(HWND hwnd, HWND after, int x, int y, int cx, int cy,
 
 BOOL WINAPI Hk_MoveWindow(HWND hwnd, int x, int y, int w, int h, BOOL repaint) {
     if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
-        if (g_cfg.overrideResolution) { w = g_cfg.width; h = g_cfg.height; }
-        if (g_cfg.overridePosition)   { x = g_cfg.posX;  y = g_cfg.posY; }
+        if (g_cfg.hasResolutionOverride()) { w = g_cfg.width; h = g_cfg.height; }
+        if (g_cfg.hasPositionOverride())   { x = g_cfg.posX;  y = g_cfg.posY; }
     }
     return o_MoveWindow(hwnd, x, y, w, h, repaint);
 }
@@ -303,7 +320,7 @@ BOOL WINAPI Hk_ClipCursor(const RECT* rect) {
 }
 
 int WINAPI Hk_ShowCursor(BOOL show) {
-    if (g_cfg.hideCursor && show) {
+    if ((g_cfg.hideCursor || (g_cfg.autoHideCursor && g_cursorAutoHidden.load(std::memory_order_relaxed))) && show) {
         return o_ShowCursor(FALSE);
     }
     return o_ShowCursor(show);
@@ -353,10 +370,10 @@ void ApplyWindowSettings(HWND hwnd) {
 
     UINT flags = SWP_FRAMECHANGED | SWP_NOACTIVATE;
     int x = 0, y = 0, w = 0, h = 0;
-    if (g_cfg.overridePosition) { x = g_cfg.posX; y = g_cfg.posY; }
+    if (g_cfg.hasPositionOverride()) { x = g_cfg.posX; y = g_cfg.posY; }
     else flags |= SWP_NOMOVE;
 
-    if (g_cfg.overrideResolution) { w = g_cfg.width; h = g_cfg.height; }
+    if (g_cfg.hasResolutionOverride()) { w = g_cfg.width; h = g_cfg.height; }
     else flags |= SWP_NOSIZE;
 
     HWND insertAfter = g_cfg.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST;
@@ -368,6 +385,22 @@ void ApplyWindowSettings(HWND hwnd) {
     if (g_cfg.unconfineCursor && o_ClipCursor) o_ClipCursor(nullptr);
 
     g_inInternalWindowOp = false;
+}
+
+void TickAutoHideCursor() {
+    if (!g_cfg.autoHideCursor) return;
+    ULONGLONG now = GetTickCount64();
+    ULONGLONG last = g_lastMouseTick.load(std::memory_order_relaxed);
+    if (last == 0) {
+        g_lastMouseTick.store(now, std::memory_order_relaxed);
+        return;
+    }
+    if (!g_cursorAutoHidden.load(std::memory_order_relaxed) && (now - last) >= 3000) {
+        g_cursorAutoHidden.store(true, std::memory_order_relaxed);
+        HWND w = g_gameWnd.load(std::memory_order_acquire);
+        if (w && IsWindow(w)) PostMessageW(w, WM_SETCURSOR, reinterpret_cast<WPARAM>(w), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+        LogOnce("autohide_cursor", "[Focus] AutoHideCursor hid cursor after inactivity");
+    }
 }
 
 void InstallWindowHooks() {

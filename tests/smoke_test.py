@@ -34,10 +34,10 @@ with open(ini_dst, "w", encoding="utf-8") as f:
         "[Window]\n"
         "ForceWindowed=1\n"
         "Borderless=1\n"
-        "OverrideResolution=1\n"
         "Width=640\n"
         "Height=360\n"
-        "OverridePosition=0\n"
+        "PosX=0\n"
+        "PosY=0\n"
         "AlwaysOnTop=0\n"
         "LockWindowStyle=1\n"
         "SpoofDisplayResolution=1\n\n"
@@ -49,7 +49,8 @@ with open(ini_dst, "w", encoding="utf-8") as f:
         "FakeForeground=1\n"
         "BlockDeactivateMessages=1\n"
         "UnconfineCursor=1\n"
-        "HideCursor=0\n\n"
+        "HideCursor=0\n"
+        "AutoHideCursor=1\n\n"
         "[Graphics]\n"
         "HookDXGI=1\n"
         "HookD3D9=1\n"
@@ -59,9 +60,7 @@ with open(ini_dst, "w", encoding="utf-8") as f:
         "[Input.XInput]\n"
         "Enable=1\n"
         "Rehook=1\n"
-        "AllowedSlots=1\n"
-        "RemapToPlayerOne=1\n"
-        "DisableRumble=0\n\n"
+        "AllowedSlots=1\n\n"
         "[Logging]\n"
         "EnableLog=1\n"
     )
@@ -139,11 +138,12 @@ expected_bits = 1 | 2 | 4 | 8 | 32 | 64
 assert (status & expected_bits) == expected_bits, f"Missing hook bits: status={bin(status)}"
 print(f"[PASS] All dynamic graphics + XInput APIs hooked (status={status})")
 
-# Verify XInput slot filtering (AllowedSlots=1 + RemapToPlayerOne=1 => slot 1..3 must return ERROR_DEVICE_NOT_CONNECTED=1167)
+# Verify XInput slot filtering (AllowedSlots=1 => slots 0, 2, 3 must return ERROR_DEVICE_NOT_CONNECTED=1167)
 state_buf = (ctypes.c_byte * 16)()
-res_blocked = xinput.XInputGetState(1, state_buf)
-assert res_blocked == 1167, f"Expected ERROR_DEVICE_NOT_CONNECTED (1167) for blocked slot 1, got {res_blocked}"
-print("[PASS] XInput slot filtering active (blocked logical slot 1 -> ERROR_DEVICE_NOT_CONNECTED)")
+for blocked in (0, 2, 3):
+    res_blocked = xinput.XInputGetState(blocked, state_buf)
+    assert res_blocked == 1167, f"Expected ERROR_DEVICE_NOT_CONNECTED (1167) for blocked slot {blocked}, got {res_blocked}"
+print("[PASS] XInput slot filtering active (blocked slots 0, 2, 3 -> ERROR_DEVICE_NOT_CONNECTED)")
 
 # 5) Create a real D3D11 WARP Device + DXGI SwapChain requesting Fullscreen (Windowed=0)
 class DXGI_RATIONAL(ctypes.Structure):

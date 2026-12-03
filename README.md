@@ -11,14 +11,14 @@ If you want to give a thanks: https://ko-fi.com/birden
 ## Features
 
 - **Unified Multi-API Hooks:**
-  - **DXGI (DX10 / DX11 / DX12):** Hooks `CreateSwapChain`, `CreateSwapChainForHwnd`, `D3D11CreateDeviceAndSwapChain`, `Present`, `Present1`, `SetFullscreenState`, `ResizeBuffers`, and `ResizeTarget`.
+  - **DXGI (DX10 / DX11 / DX12):** Hooks `CreateSwapChain`, `CreateSwapChainForHwnd`, `D3D11CreateDeviceAndSwapChain`, `Present`, `Present1`, `SetFullscreenState`, `ResizeBuffers`, `ResizeTarget`, and `IDXGIOutput::GetDisplayModeList` (injects/filters custom split-screen resolutions).
   - **Direct3D 9 / 9Ex:** Hooks `Direct3DCreate9(Ex)`, `CreateDevice(Ex)`, `Present(Ex)`, and `Reset(Ex)`.
   - **Direct3D 8 (x86) + Optional `d3d8to9`:** Hooks `Direct3DCreate8`, `CreateDevice`, `Present`, and `Reset` natively, or optionally delegates to `d3d8to9.dll` (`D3D8to9=1`) so DX8 games run through DX9 with full DX9 hooks.
   - **OpenGL:** Hooks `wglSwapBuffers` and `wglSwapIntervalEXT`.
 - **Win32 Window & Display Control:** Forces windowed + borderless style, blocks exclusive fullscreen (`ChangeDisplaySettings*` `CDS_FULLSCREEN`), locks window size/position/style, and optionally spoofs `GetSystemMetrics` screen dimensions for split-screen resolutions.
-- **Background Focus & Cursor Control:** Spoofs `GetForegroundWindow` / `GetActiveWindow` / `GetFocus`, blocks window deactivation messages (`WM_ACTIVATE`, `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_KILLFOCUS`) via `WndProc` subclassing, unconfines `ClipCursor`, and optionally hides duplicate cursors.
+- **Background Focus & Cursor Control:** Spoofs `GetForegroundWindow` / `GetActiveWindow` / `GetFocus`, blocks window deactivation messages (`WM_ACTIVATE`, `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_KILLFOCUS`) via `WndProc` subclassing, unconfines `ClipCursor`, hides duplicate cursors (`HideCursor`), or auto-hides the cursor after inactivity (`AutoHideCursor`).
 - **Hybrid Low-Jitter FPS Limiter:** Uses `QueryPerformanceCounter` + high-resolution waitable timer + sub-millisecond spin-wait, with separate `FPSLimit` and `BackgroundFPSLimit`.
-- **Per-Instance XInput Filtering & Slot Remapping (`[Input.XInput]`):** Hooks all XInput DLLs (`xinput1_4`, `xinput1_3`, `xinput9_1_0`, `xinput1_2`, `xinput1_1`, including ordinal 100 `XInputGetStateEx`) to restrict which physical controllers go to each instance, remap them to Player 1 (`slot 0`), optionally re-hook periodically, and disable rumble.
+- **Per-Instance XInput Filtering (`[Input.XInput]`):** Hooks all XInput DLLs (`xinput1_4`, `xinput1_3`, `xinput9_1_0`, `xinput1_2`, `xinput1_1`, including ordinal 100 `XInputGetStateEx`) so only the configured controller slots (`AllowedSlots`) can access the game, with optional `Rehook`.
 - **Clean Per-Run Logging:** Recreates `NucleusGraphics.log` on every launch and deduplicates repeated hook hits.
 
 ---
@@ -42,10 +42,8 @@ If you want to give a thanks: https://ko-fi.com/birden
 [Window]
 ForceWindowed=1
 Borderless=1
-OverrideResolution=0
 Width=0
 Height=0
-OverridePosition=0
 PosX=0
 PosY=0
 AlwaysOnTop=0
@@ -62,6 +60,7 @@ FakeForeground=1
 BlockDeactivateMessages=1
 UnconfineCursor=1
 HideCursor=0
+AutoHideCursor=0
 
 [Graphics]
 HookDXGI=1
@@ -74,8 +73,6 @@ HookOpenGL=1
 Enable=0
 Rehook=0
 AllowedSlots=0,1,2,3
-RemapToPlayerOne=1
-DisableRumble=0
 
 [Logging]
 EnableLog=1
@@ -85,24 +82,23 @@ EnableLog=1
 |---|---|
 | `Window.ForceWindowed` | Forces windowed mode across DX8/DX9/DXGI and blocks `ChangeDisplaySettings(CDS_FULLSCREEN)`. |
 | `Window.Borderless` | Strips window borders/titlebar (`WS_POPUP`). |
-| `Window.OverrideResolution` | Overrides window and swapchain backbuffer size to `Width` × `Height`. |
-| `Window.OverridePosition` | Forces window position to `PosX`, `PosY`. |
+| `Window.Width` / `Height` | Overrides window, swapchain, and DXGI mode-list resolution when both are `> 0` (`0` = disabled). |
+| `Window.PosX` / `PosY` | Forces window position when either is non-zero (`0, 0` = disabled). |
 | `Window.AlwaysOnTop` | Keeps the game window topmost. |
 | `Window.LockWindowStyle` | Prevents the game from restoring borders or overriding size/position. |
-| `Window.SpoofDisplayResolution` | Spoofs `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` to `Width` × `Height`. |
+| `Window.SpoofDisplayResolution` | Spoofs `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` and filters larger DXGI display modes above `Width` × `Height`. |
 | `FrameRate.FPSLimit` | Target FPS (`0` = unlimited). |
 | `FrameRate.BackgroundFPSLimit` | Optional FPS limit when unfocused (`0` = same as `FPSLimit`, `-1` = unlimited). |
 | `FrameRate.VSync` | `-1` = game default, `0` = force off, `1` = force on. |
 | `Focus.FakeForeground` | Spoofs `GetForegroundWindow`, `GetActiveWindow`, and `GetFocus` to the game window. |
 | `Focus.BlockDeactivateMessages` | Blocks `WM_ACTIVATE(WA_INACTIVE)`, `WM_ACTIVATEAPP(FALSE)`, `WM_NCACTIVATE(FALSE)`, `WM_KILLFOCUS`. |
 | `Focus.UnconfineCursor` | Prevents the game from trapping the mouse cursor with `ClipCursor`. |
-| `Focus.HideCursor` | Hides the Windows cursor inside the instance. |
+| `Focus.HideCursor` | Always hides the Windows cursor inside the instance. |
+| `Focus.AutoHideCursor` | Automatically hides the Windows cursor after 3s of mouse inactivity and shows it again on mouse movement. |
 | `Graphics.D3D8to9` | On x86 DX8 games, delegates `Direct3DCreate8` to `d3d8to9.dll` (if placed beside the `.asi`). |
-| `Input.XInput.Enable` | Enables XInput controller filtering and slot remapping for this instance (`0` = off, `1` = on). |
+| `Input.XInput.Enable` | Enables XInput controller slot filtering for this instance (`0` = off, `1` = on). |
 | `Input.XInput.Rehook` | Periodically re-applies XInput hooks in case another wrapper or SDK overwrites them. |
-| `Input.XInput.AllowedSlots` | Comma-separated physical controller indices (`0`–`3`) allowed to reach this instance (e.g. `1` or `2,3`). |
-| `Input.XInput.RemapToPlayerOne` | Remaps allowed physical controllers sequentially starting at slot `0` inside the game (`1` = on). |
-| `Input.XInput.DisableRumble` | Disables controller vibration (`XInputSetState`) for this instance. |
+| `Input.XInput.AllowedSlots` | Comma-separated controller slots (`0`–`3`) allowed to reach this instance (all others report disconnected). |
 
 ---
 

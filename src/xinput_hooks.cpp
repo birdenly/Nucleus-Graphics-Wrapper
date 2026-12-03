@@ -40,75 +40,52 @@ struct XInputSlotHooks {
 XInputSlotHooks g_mods[kMaxXInputMods]{};
 SRWLOCK g_xinputLock = SRWLOCK_INIT;
 
-// Maps a game's logical XInput user index (0..3) to the physical slot allowed for this instance.
-// Returns -1 if this logical slot is not assigned / blocked.
-int MapLogicalToPhysicalSlot(DWORD gameIndex) {
-    if (gameIndex >= 4) return -1;
-
-    if (g_cfg.xinputRemapToSlot0) {
-        if (static_cast<int>(gameIndex) >= g_cfg.xinputAllowedCount) return -1;
-        return g_cfg.xinputAllowedSlots[gameIndex];
-    }
-
-    // Preserve physical slot numbers; allow only if present in AllowedSlots.
-    for (int i = 0; i < g_cfg.xinputAllowedCount; ++i) {
-        if (g_cfg.xinputAllowedSlots[i] == static_cast<int>(gameIndex))
-            return static_cast<int>(gameIndex);
-    }
-    return -1;
+bool IsSlotAllowed(DWORD dwUserIndex) {
+    return dwUserIndex < 4 && g_cfg.xinputAllowed[dwUserIndex];
 }
 
 template <size_t Idx>
 DWORD WINAPI Hk_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState) {
-    int phys = MapLogicalToPhysicalSlot(dwUserIndex);
-    if (phys < 0) {
+    if (!IsSlotAllowed(dwUserIndex)) {
         if (pState) std::memset(pState, 0, sizeof(*pState));
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    LogOnce("xinput_getstate", "[XInput] Active (logical %lu -> physical %d)", dwUserIndex, phys);
-    return g_mods[Idx].oGetState(static_cast<DWORD>(phys), pState);
+    LogOnce("xinput_getstate", "[XInput] Active (slot %lu allowed)", dwUserIndex);
+    return g_mods[Idx].oGetState(dwUserIndex, pState);
 }
 
 template <size_t Idx>
 DWORD WINAPI Hk_XInputGetStateEx(DWORD dwUserIndex, XINPUT_STATE* pState) {
-    int phys = MapLogicalToPhysicalSlot(dwUserIndex);
-    if (phys < 0) {
+    if (!IsSlotAllowed(dwUserIndex)) {
         if (pState) std::memset(pState, 0, sizeof(*pState));
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    LogOnce("xinput_getstateex", "[XInput] GetStateEx active (logical %lu -> physical %d)", dwUserIndex, phys);
-    return g_mods[Idx].oGetStateEx(static_cast<DWORD>(phys), pState);
+    LogOnce("xinput_getstateex", "[XInput] GetStateEx active (slot %lu allowed)", dwUserIndex);
+    return g_mods[Idx].oGetStateEx(dwUserIndex, pState);
 }
 
 template <size_t Idx>
 DWORD WINAPI Hk_XInputSetState(DWORD dwUserIndex, XINPUT_VIBRATION* pVibration) {
-    int phys = MapLogicalToPhysicalSlot(dwUserIndex);
-    if (phys < 0) return ERROR_DEVICE_NOT_CONNECTED;
-    if (g_cfg.xinputDisableRumble) {
-        XINPUT_VIBRATION zero{};
-        return g_mods[Idx].oSetState(static_cast<DWORD>(phys), &zero);
-    }
-    return g_mods[Idx].oSetState(static_cast<DWORD>(phys), pVibration);
+    if (!IsSlotAllowed(dwUserIndex)) return ERROR_DEVICE_NOT_CONNECTED;
+    return g_mods[Idx].oSetState(dwUserIndex, pVibration);
 }
 
 template <size_t Idx>
 DWORD WINAPI Hk_XInputGetCapabilities(DWORD dwUserIndex, DWORD dwFlags, XINPUT_CAPABILITIES* pCaps) {
-    int phys = MapLogicalToPhysicalSlot(dwUserIndex);
-    if (phys < 0) {
+    if (!IsSlotAllowed(dwUserIndex)) {
         if (pCaps) std::memset(pCaps, 0, sizeof(*pCaps));
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    return g_mods[Idx].oGetCapabilities(static_cast<DWORD>(phys), dwFlags, pCaps);
+    return g_mods[Idx].oGetCapabilities(dwUserIndex, dwFlags, pCaps);
 }
 
 template <size_t Idx>
 DWORD WINAPI Hk_XInputGetBatteryInformation(DWORD dwUserIndex, BYTE devType, XINPUT_BATTERY_INFORMATION* pBat) {
-    int phys = MapLogicalToPhysicalSlot(dwUserIndex);
-    if (phys < 0) {
+    if (!IsSlotAllowed(dwUserIndex)) {
         if (pBat) std::memset(pBat, 0, sizeof(*pBat));
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    return g_mods[Idx].oGetBattery(static_cast<DWORD>(phys), devType, pBat);
+    return g_mods[Idx].oGetBattery(dwUserIndex, devType, pBat);
 }
 
 template <typename T>
@@ -117,7 +94,6 @@ bool HookOrRehookProc(void*& trackedTarget, void* proc, void* detour, T* orig, b
     if (trackedTarget == proc && !forceRehook) return false;
 
     if (trackedTarget == proc && forceRehook) {
-        // Re-enable in case another wrapper patched over our jump
         MH_DisableHook(proc);
         MH_RemoveHook(proc);
     }
@@ -146,7 +122,6 @@ bool InstallForSlot(bool forceRehook) {
                                reinterpret_cast<void*>(GetProcAddress(mod, "XInputGetState")),
                                reinterpret_cast<void*>(&Hk_XInputGetState<Idx>),
                                &slot.oGetState, forceRehook && !isNewMod);
-    // Ordinal 100 = XInputGetStateEx (undocumented, includes Guide button)
     didAny |= HookOrRehookProc(slot.pGetStateEx,
                                reinterpret_cast<void*>(GetProcAddress(mod, MAKEINTRESOURCEA(100))),
                                reinterpret_cast<void*>(&Hk_XInputGetStateEx<Idx>),
@@ -166,8 +141,10 @@ bool InstallForSlot(bool forceRehook) {
 
     if (isNewMod && didAny) {
         slot.mod = mod;
-        Log("[XInput] Hooked %s (RemapToPlayerOne=%d, AllowedCount=%d)",
-            Narrow(kXInputDlls[Idx]).c_str(), g_cfg.xinputRemapToSlot0, g_cfg.xinputAllowedCount);
+        Log("[XInput] Hooked %s (AllowedSlots=[%d,%d,%d,%d])",
+            Narrow(kXInputDlls[Idx]).c_str(),
+            g_cfg.xinputAllowed[0], g_cfg.xinputAllowed[1],
+            g_cfg.xinputAllowed[2], g_cfg.xinputAllowed[3]);
     }
     return didAny;
 }

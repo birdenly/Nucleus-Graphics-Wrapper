@@ -78,7 +78,7 @@ void PatchPresentParams8(D3DPRESENT_PARAMETERS8* pp) {
         pp->FullScreen_PresentationInterval = 0; // Must be 0 (DEFAULT) in windowed mode on D3D8
         if (pp->SwapEffect == kD3DSwapEffectFlip) pp->SwapEffect = kD3DSwapEffectDiscard;
     }
-    if (g_cfg.overrideResolution) {
+    if (g_cfg.hasResolutionOverride()) {
         pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
         pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
     }

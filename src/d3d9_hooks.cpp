@@ -60,7 +60,7 @@ void PatchPresentParams(D3DPRESENT_PARAMETERS* pp) {
         pp->FullScreen_RefreshRateInHz = 0;
         if (pp->SwapEffect == D3DSWAPEFFECT_FLIP) pp->SwapEffect = D3DSWAPEFFECT_DISCARD;
     }
-    if (g_cfg.overrideResolution) {
+    if (g_cfg.hasResolutionOverride()) {
         pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
         pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
     }

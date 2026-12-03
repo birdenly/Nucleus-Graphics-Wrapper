@@ -8,15 +8,16 @@ struct Config {
     // [Window]
     bool forceWindowed          = true;
     bool borderless             = true;
-    bool overrideResolution     = false;
-    int  width                  = 0;
-    int  height                 = 0;
-    bool overridePosition       = false;
-    int  posX                   = 0;
+    int  width                  = 0;     // 0 = do not override resolution
+    int  height                 = 0;     // 0 = do not override resolution
+    int  posX                   = 0;     // 0,0 = do not override position
     int  posY                   = 0;
     bool alwaysOnTop            = false;
     bool lockWindowStyle        = true;
     bool spoofDisplayResolution = false;
+
+    bool hasResolutionOverride() const { return width > 0 && height > 0; }
+    bool hasPositionOverride()   const { return posX != 0 || posY != 0; }
 
     // [FrameRate]
     double fpsLimit             = 0.0;   // 0 = unlimited
@@ -28,6 +29,7 @@ struct Config {
     bool blockDeactivateMessages = true;
     bool unconfineCursor         = true;
     bool hideCursor              = false;
+    bool autoHideCursor          = false; // Hide cursor after inactivity, show on mouse move
 
     // [Graphics]
     bool hookDXGI               = true;  // DX10 / DX11 / DX12
@@ -37,12 +39,9 @@ struct Config {
     bool hookOpenGL             = true;  // OpenGL
 
     // [Input.XInput]
-    bool xinputEnable           = false; // Enable XInput slot filtering/remapping
+    bool xinputEnable           = false; // Enable XInput slot filtering
     bool xinputRehook           = false; // Re-hook if another module loads/overwrites XInput
-    bool xinputRemapToSlot0     = true;  // Remap allowed slots starting at game slot 0
-    bool xinputDisableRumble    = false; // Zero out vibration in XInputSetState
-    int  xinputAllowedCount     = 4;     // Number of allowed physical slots (0..4)
-    int  xinputAllowedSlots[4]  = {0, 1, 2, 3}; // Physical XInput indices allowed for this instance
+    bool xinputAllowed[4]       = {true, true, true, true}; // Allowed physical XInput slots (0..3)
 
     // [Logging]
     bool enableLog              = true;

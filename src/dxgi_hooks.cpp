@@ -9,6 +9,7 @@
 #include <dxgi1_5.h>
 #include <atomic>
 #include <unordered_set>
+#include <vector>
 
 namespace ngw {
 namespace {
@@ -32,6 +33,7 @@ using Present1_t               = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain1*, 
 using SetFullscreenState_t     = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, BOOL, IDXGIOutput*);
 using ResizeBuffers_t          = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
 using ResizeTarget_t           = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, const DXGI_MODE_DESC*);
+using GetDisplayModeList_t     = HRESULT (STDMETHODCALLTYPE*)(IDXGIOutput*, DXGI_FORMAT, UINT, UINT*, DXGI_MODE_DESC*);
 
 CreateDXGIFactory_t             o_CreateDXGIFactory             = nullptr;
 CreateDXGIFactory1_t            o_CreateDXGIFactory1            = nullptr;
@@ -45,6 +47,7 @@ Present1_t               o_Present1               = nullptr;
 SetFullscreenState_t     o_SetFullscreenState     = nullptr;
 ResizeBuffers_t          o_ResizeBuffers          = nullptr;
 ResizeTarget_t           o_ResizeTarget           = nullptr;
+GetDisplayModeList_t     o_GetDisplayModeList     = nullptr;
 
 template <typename T>
 void HookVtableSlot(void* iface, size_t slot, void* detour, T* orig, const char* name) {
@@ -112,8 +115,65 @@ HRESULT STDMETHODCALLTYPE Hk_SetFullscreenState(IDXGISwapChain* sc, BOOL fullscr
     return o_SetFullscreenState(sc, fullscreen, target);
 }
 
+HRESULT STDMETHODCALLTYPE Hk_GetDisplayModeList(
+    IDXGIOutput* out, DXGI_FORMAT format, UINT flags, UINT* pNumModes, DXGI_MODE_DESC* pDesc) {
+    if (!g_cfg.hasResolutionOverride() || !pNumModes) {
+        return o_GetDisplayModeList(out, format, flags, pNumModes, pDesc);
+    }
+
+    const UINT targetW = static_cast<UINT>(g_cfg.width);
+    const UINT targetH = static_cast<UINT>(g_cfg.height);
+
+    // Query real mode list
+    UINT realCount = 0;
+    HRESULT hr = o_GetDisplayModeList(out, format, flags, &realCount, nullptr);
+    if (FAILED(hr)) return hr;
+
+    std::vector<DXGI_MODE_DESC> modes(realCount);
+    if (realCount > 0) {
+        hr = o_GetDisplayModeList(out, format, flags, &realCount, modes.data());
+        if (FAILED(hr)) return hr;
+        modes.resize(realCount);
+    }
+
+    std::vector<DXGI_MODE_DESC> filtered;
+    filtered.reserve(modes.size() + 1);
+    bool hasTarget = false;
+    DXGI_RATIONAL sampleRate{60, 1};
+    for (const auto& m : modes) {
+        if (m.RefreshRate.Denominator != 0) sampleRate = m.RefreshRate;
+        if (m.Width == targetW && m.Height == targetH) hasTarget = true;
+        if (g_cfg.spoofDisplayResolution && (m.Width > targetW || m.Height > targetH)) continue;
+        filtered.push_back(m);
+    }
+
+    if (!hasTarget) {
+        DXGI_MODE_DESC custom{};
+        custom.Width = targetW;
+        custom.Height = targetH;
+        custom.RefreshRate = sampleRate;
+        custom.Format = format;
+        custom.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE;
+        custom.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
+        filtered.push_back(custom);
+        LogOnce("dxgi_mode_inject", "[DXGI] Injected %ux%u into IDXGIOutput::GetDisplayModeList", targetW, targetH);
+    }
+
+    if (!pDesc) {
+        *pNumModes = static_cast<UINT>(filtered.size());
+        return S_OK;
+    }
+
+    UINT toCopy = *pNumModes;
+    bool overflow = toCopy < filtered.size();
+    if (toCopy > filtered.size()) toCopy = static_cast<UINT>(filtered.size());
+    for (UINT i = 0; i < toCopy; ++i) pDesc[i] = filtered[i];
+    *pNumModes = toCopy;
+    return overflow ? DXGI_ERROR_MORE_DATA : S_OK;
+}
+
 HRESULT STDMETHODCALLTYPE Hk_ResizeBuffers(IDXGISwapChain* sc, UINT count, UINT width, UINT height, DXGI_FORMAT fmt, UINT flags) {
-    if (g_cfg.overrideResolution && width > 0 && height > 0) {
+    if (g_cfg.hasResolutionOverride() && width > 0 && height > 0) {
         width = static_cast<UINT>(g_cfg.width);
         height = static_cast<UINT>(g_cfg.height);
     }
@@ -123,7 +183,7 @@ HRESULT STDMETHODCALLTYPE Hk_ResizeBuffers(IDXGISwapChain* sc, UINT count, UINT 
 HRESULT STDMETHODCALLTYPE Hk_ResizeTarget(IDXGISwapChain* sc, const DXGI_MODE_DESC* desc) {
     if (g_cfg.forceWindowed && desc) {
         DXGI_MODE_DESC copy = *desc;
-        if (g_cfg.overrideResolution) {
+        if (g_cfg.hasResolutionOverride()) {
             copy.Width = static_cast<UINT>(g_cfg.width);
             copy.Height = static_cast<UINT>(g_cfg.height);
         }
@@ -154,7 +214,7 @@ HRESULT STDMETHODCALLTYPE Hk_CreateSwapChain(IDXGIFactory* factory, IUnknown* de
     if (desc) {
         local = *desc;
         if (g_cfg.forceWindowed) local.Windowed = TRUE;
-        if (g_cfg.overrideResolution) {
+        if (g_cfg.hasResolutionOverride()) {
             local.BufferDesc.Width = static_cast<UINT>(g_cfg.width);
             local.BufferDesc.Height = static_cast<UINT>(g_cfg.height);
         }
@@ -175,7 +235,7 @@ HRESULT STDMETHODCALLTYPE Hk_CreateSwapChainForHwnd(
     DXGI_SWAP_CHAIN_DESC1 localDesc{};
     if (desc) {
         localDesc = *desc;
-        if (g_cfg.overrideResolution) {
+        if (g_cfg.hasResolutionOverride()) {
             localDesc.Width = static_cast<UINT>(g_cfg.width);
             localDesc.Height = static_cast<UINT>(g_cfg.height);
         }
@@ -202,6 +262,16 @@ void HookFactory(void* factoryPtr) {
     IDXGIFactory* f0 = nullptr;
     if (SUCCEEDED(unk->QueryInterface(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&f0))) && f0) {
         HookVtableSlot(f0, 10, reinterpret_cast<void*>(&Hk_CreateSwapChain), &o_CreateSwapChain, "IDXGIFactory::CreateSwapChain");
+        // Hook IDXGIOutput::GetDisplayModeList via primary adapter output
+        IDXGIAdapter* adapter = nullptr;
+        if (SUCCEEDED(f0->EnumAdapters(0, &adapter)) && adapter) {
+            IDXGIOutput* output = nullptr;
+            if (SUCCEEDED(adapter->EnumOutputs(0, &output)) && output) {
+                HookVtableSlot(output, 8, reinterpret_cast<void*>(&Hk_GetDisplayModeList), &o_GetDisplayModeList, "IDXGIOutput::GetDisplayModeList");
+                output->Release();
+            }
+            adapter->Release();
+        }
         f0->Release();
     }
 
@@ -239,7 +309,7 @@ HRESULT WINAPI Hk_D3D11CreateDeviceAndSwapChain(
     if (desc) {
         local = *desc;
         if (g_cfg.forceWindowed) local.Windowed = TRUE;
-        if (g_cfg.overrideResolution) {
+        if (g_cfg.hasResolutionOverride()) {
             local.BufferDesc.Width = static_cast<UINT>(g_cfg.width);
             local.BufferDesc.Height = static_cast<UINT>(g_cfg.height);
         }
