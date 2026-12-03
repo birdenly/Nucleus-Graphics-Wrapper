@@ -1,0 +1,87 @@
+name: Build Nucleus Graphics Wrapper Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+    paths:
+      - '.github/workflows/build-release.yml'
+      - 'src/**'
+      - 'third_party/**'
+      - 'tests/**'
+      - 'build.bat'
+      - 'CMakeLists.txt'
+      - 'NucleusGraphics.ini'
+  pull_request:
+    paths:
+      - '.github/workflows/build-release.yml'
+      - 'src/**'
+      - 'third_party/**'
+      - 'tests/**'
+      - 'build.bat'
+      - 'CMakeLists.txt'
+      - 'NucleusGraphics.ini'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build x64 and x86 ASI plugins
+        run: |
+          cmd /c build.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run automated Win32 + DXGI/D3D11 + FPS smoke tests
+        run: |
+          python tests/smoke_test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package release ZIP
+        run: |
+          $stage = 'dist/stage'
+          New-Item -ItemType Directory -Path "$stage/x64", "$stage/x86" -Force | Out-Null
+
+          Copy-Item -LiteralPath 'bin/x64/NucleusGraphicsWrapper.asi' -Destination "$stage/x64/NucleusGraphicsWrapper.asi" -Force
+          Copy-Item -LiteralPath 'bin/x86/NucleusGraphicsWrapper.asi' -Destination "$stage/x86/NucleusGraphicsWrapper.asi" -Force
+          Copy-Item -LiteralPath 'NucleusGraphics.ini' -Destination "$stage/NucleusGraphics.ini" -Force
+
+          $zipPath = 'dist/Nucleus-Graphics-Wrapper.zip'
+          if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -CompressionLevel Optimal -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nucleus-Graphics-Wrapper
+          path: dist/Nucleus-Graphics-Wrapper.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/'))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Nucleus Graphics Wrapper {0}', github.ref_name) || 'Nucleus Graphics Wrapper (Latest Build)' }}
+          target_commitish: ${{ github.sha }}
+          files: dist/Nucleus-Graphics-Wrapper.zip
+          body: ${{ startsWith(github.ref, 'refs/tags/') && '' || format('Automated build from commit `{0}`.', github.sha) }}
+          generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/') }}
+          prerelease: false

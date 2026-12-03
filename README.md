@@ -1,0 +1,110 @@
+# Nucleus-Graphics-Wrapper
+
+**Nucleus-Graphics-Wrapper** is a lightweight, unified native C++ ASI helper plugin for [Nucleus Co-op](https://github.com/SplitScreen-Me/splitscreenme-nucleus) that combines cross-API windowing, borderless, resolution override, focus spoofing, cursor unconfining, VSync control, and low-jitter FPS limiting into a single `.ini`-configured plugin.
+
+Inspired by techniques from [Special K](https://github.com/SpecialKO/SpecialK), [ThirteenAG Widescreen Fixes](https://github.com/ThirteenAG/), [dxwrapper](https://github.com/elishacloud/dxwrapper), and [d3d8to9](https://github.com/crosire/d3d8to9).
+
+If you want to give a thanks: https://ko-fi.com/birden
+
+---
+
+## Features
+
+- **Unified Multi-API Hooks:**
+  - **DXGI (DX10 / DX11 / DX12):** Hooks `CreateSwapChain`, `CreateSwapChainForHwnd`, `D3D11CreateDeviceAndSwapChain`, `Present`, `Present1`, `SetFullscreenState`, `ResizeBuffers`, and `ResizeTarget`.
+  - **Direct3D 9 / 9Ex:** Hooks `Direct3DCreate9(Ex)`, `CreateDevice(Ex)`, `Present(Ex)`, and `Reset(Ex)`.
+  - **Direct3D 8 (x86) + Optional `d3d8to9`:** Hooks `Direct3DCreate8`, `CreateDevice`, `Present`, and `Reset` natively, or optionally delegates to `d3d8to9.dll` (`D3D8to9=1`) so DX8 games run through DX9 with full DX9 hooks.
+  - **OpenGL:** Hooks `wglSwapBuffers` and `wglSwapIntervalEXT`.
+- **Win32 Window & Display Control:** Forces windowed + borderless style, blocks exclusive fullscreen (`ChangeDisplaySettings*` `CDS_FULLSCREEN`), locks window size/position/style, and optionally spoofs `GetSystemMetrics` screen dimensions for split-screen resolutions.
+- **Background Focus & Cursor Control:** Spoofs `GetForegroundWindow` / `GetActiveWindow` / `GetFocus`, blocks window deactivation messages (`WM_ACTIVATE`, `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_KILLFOCUS`) via `WndProc` subclassing, unconfines `ClipCursor`, and optionally hides duplicate cursors.
+- **Hybrid Low-Jitter FPS Limiter:** Uses `QueryPerformanceCounter` + high-resolution waitable timer + sub-millisecond spin-wait, with separate `FPSLimit` and `BackgroundFPSLimit`.
+- **Clean Per-Run Logging:** Recreates `NucleusGraphics.log` on every launch and deduplicates repeated hook hits.
+
+---
+
+## Installation
+
+1. Download `Nucleus-Graphics-Wrapper.zip` from the [Releases](../../releases) page.
+2. Select the binary matching your game's architecture:
+   - 64-bit games: `x64\NucleusGraphicsWrapper.asi`
+   - 32-bit games: `x86\NucleusGraphicsWrapper.asi`
+3. Place `NucleusGraphicsWrapper.asi` and `NucleusGraphics.ini` alongside the game's main `.exe`.
+4. Install [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader):
+   - Place the ASI Loader DLL in the same folder, renamed to a DLL loaded by the game (e.g. `dinput8.dll`, `dsound.dll`, `winmm.dll`).
+   - Avoid `winhttp.dll` (BepInEx/Doorstop) or `version.dll` (MelonLoader) if using those mod loaders.
+
+---
+
+## Configuration (`NucleusGraphics.ini`)
+
+```ini
+[Window]
+ForceWindowed=1
+Borderless=1
+OverrideResolution=0
+Width=0
+Height=0
+OverridePosition=0
+PosX=0
+PosY=0
+AlwaysOnTop=0
+LockWindowStyle=1
+SpoofDisplayResolution=0
+
+[FrameRate]
+FPSLimit=0
+BackgroundFPSLimit=0
+VSync=-1
+
+[Focus]
+FakeForeground=1
+BlockDeactivateMessages=1
+UnconfineCursor=1
+HideCursor=0
+
+[Graphics]
+HookDXGI=1
+HookD3D9=1
+HookD3D8=1
+D3D8to9=0
+HookOpenGL=1
+
+[Logging]
+EnableLog=1
+```
+
+| Section / Key | Description |
+|---|---|
+| `Window.ForceWindowed` | Forces windowed mode across DX8/DX9/DXGI and blocks `ChangeDisplaySettings(CDS_FULLSCREEN)`. |
+| `Window.Borderless` | Strips window borders/titlebar (`WS_POPUP`). |
+| `Window.OverrideResolution` | Overrides window and swapchain backbuffer size to `Width` × `Height`. |
+| `Window.OverridePosition` | Forces window position to `PosX`, `PosY`. |
+| `Window.AlwaysOnTop` | Keeps the game window topmost. |
+| `Window.LockWindowStyle` | Prevents the game from restoring borders or overriding size/position. |
+| `Window.SpoofDisplayResolution` | Spoofs `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` to `Width` × `Height`. |
+| `FrameRate.FPSLimit` | Target FPS (`0` = unlimited). |
+| `FrameRate.BackgroundFPSLimit` | Optional FPS limit when unfocused (`0` = same as `FPSLimit`, `-1` = unlimited). |
+| `FrameRate.VSync` | `-1` = game default, `0` = force off, `1` = force on. |
+| `Focus.FakeForeground` | Spoofs `GetForegroundWindow`, `GetActiveWindow`, and `GetFocus` to the game window. |
+| `Focus.BlockDeactivateMessages` | Blocks `WM_ACTIVATE(WA_INACTIVE)`, `WM_ACTIVATEAPP(FALSE)`, `WM_NCACTIVATE(FALSE)`, `WM_KILLFOCUS`. |
+| `Focus.UnconfineCursor` | Prevents the game from trapping the mouse cursor with `ClipCursor`. |
+| `Focus.HideCursor` | Hides the Windows cursor inside the instance. |
+| `Graphics.D3D8to9` | On x86 DX8 games, delegates `Direct3DCreate8` to `d3d8to9.dll` (if placed beside the `.asi`). |
+
+---
+
+## Building from Source
+
+Prerequisites:
+- Windows with Visual Studio 2019/2022/vNext (with C++ Desktop Development tools installed).
+
+To build both `x64` and `x86` binaries:
+```cmd
+build.bat
+```
+Output binaries are generated in `bin\x64\NucleusGraphicsWrapper.asi` and `bin\x86\NucleusGraphicsWrapper.asi`.
+
+To run the automated Win32 + DXGI/D3D11 + FPS limiter smoke tests:
+```cmd
+python tests\smoke_test.py
+```
