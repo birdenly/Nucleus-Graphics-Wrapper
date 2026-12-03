@@ -311,8 +311,8 @@ public:
     HRESULT STDMETHODCALLTYPE GetDeviceIdentifier(LPDDDEVICEIDENTIFIER2 id, DWORD) override {
         if (!id) return DDERR_INVALIDPARAMS;
         std::memset(id, 0, sizeof(*id));
-        std::strcpy(id->szDriver, "d3d9.dll");
-        std::strcpy(id->szDescription, "Nucleus Native DDrawTo9");
+        strcpy_s(id->szDriver, sizeof(id->szDriver), "d3d9.dll");
+        strcpy_s(id->szDescription, sizeof(id->szDescription), "Nucleus Native DDrawTo9");
         return DD_OK;
     }
     HRESULT STDMETHODCALLTYPE StartModeTest(LPSIZE, DWORD, DWORD) override { return DD_OK; }

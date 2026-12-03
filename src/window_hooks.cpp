@@ -196,7 +196,7 @@ HWND WINAPI Hk_CreateWindowExW(DWORD exStyle, LPCWSTR cls, LPCWSTR title, DWORD 
 }
 
 LONG WINAPI Hk_SetWindowLongA(HWND hwnd, int idx, LONG val) {
-    if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
+    if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (idx == GWL_STYLE)   val = static_cast<LONG>(SanitizeBorderlessStyle(val));
         if (idx == GWL_EXSTYLE) val = static_cast<LONG>(SanitizeBorderlessExStyle(val));
     }
@@ -204,7 +204,7 @@ LONG WINAPI Hk_SetWindowLongA(HWND hwnd, int idx, LONG val) {
 }
 
 LONG WINAPI Hk_SetWindowLongW(HWND hwnd, int idx, LONG val) {
-    if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
+    if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (idx == GWL_STYLE)   val = static_cast<LONG>(SanitizeBorderlessStyle(val));
         if (idx == GWL_EXSTYLE) val = static_cast<LONG>(SanitizeBorderlessExStyle(val));
     }
@@ -213,7 +213,7 @@ LONG WINAPI Hk_SetWindowLongW(HWND hwnd, int idx, LONG val) {
 
 #ifdef _WIN64
 LONG_PTR WINAPI Hk_SetWindowLongPtrA(HWND hwnd, int idx, LONG_PTR val) {
-    if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
+    if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (idx == GWL_STYLE)   val = SanitizeBorderlessStyle(val);
         if (idx == GWL_EXSTYLE) val = SanitizeBorderlessExStyle(val);
     }
@@ -221,7 +221,7 @@ LONG_PTR WINAPI Hk_SetWindowLongPtrA(HWND hwnd, int idx, LONG_PTR val) {
 }
 
 LONG_PTR WINAPI Hk_SetWindowLongPtrW(HWND hwnd, int idx, LONG_PTR val) {
-    if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
+    if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (idx == GWL_STYLE)   val = SanitizeBorderlessStyle(val);
         if (idx == GWL_EXSTYLE) val = SanitizeBorderlessExStyle(val);
     }
@@ -230,7 +230,7 @@ LONG_PTR WINAPI Hk_SetWindowLongPtrW(HWND hwnd, int idx, LONG_PTR val) {
 #endif
 
 BOOL WINAPI Hk_SetWindowPos(HWND hwnd, HWND after, int x, int y, int cx, int cy, UINT flags) {
-    if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
+    if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (g_cfg.hasResolutionOverride() && !(flags & SWP_NOSIZE)) {
             cx = g_cfg.width;
             cy = g_cfg.height;
@@ -248,7 +248,7 @@ BOOL WINAPI Hk_SetWindowPos(HWND hwnd, HWND after, int x, int y, int cx, int cy,
 }
 
 BOOL WINAPI Hk_MoveWindow(HWND hwnd, int x, int y, int w, int h, BOOL repaint) {
-    if (!g_inInternalWindowOp && g_cfg.lockWindowStyle && IsTargetWindow(hwnd)) {
+    if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (g_cfg.hasResolutionOverride()) { w = g_cfg.width; h = g_cfg.height; }
         if (g_cfg.hasPositionOverride())   { x = g_cfg.posX;  y = g_cfg.posY; }
     }

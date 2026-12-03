@@ -48,7 +48,6 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.posX                   = ReadInt(p,  L"Window", L"PosX", 0);
     g_cfg.posY                   = ReadInt(p,  L"Window", L"PosY", 0);
     g_cfg.alwaysOnTop            = ReadBool(p, L"Window", L"AlwaysOnTop", false);
-    g_cfg.lockWindowStyle        = ReadBool(p, L"Window", L"LockWindowStyle", true);
     g_cfg.spoofDisplayResolution = ReadBool(p, L"Window", L"SpoofDisplayResolution", false);
     g_cfg.keepAspectRatio        = ReadBool(p, L"Window", L"KeepAspectRatio", false);
     g_cfg.aspectRatio            = ReadDouble(p, L"Window", L"AspectRatio", 0.0);

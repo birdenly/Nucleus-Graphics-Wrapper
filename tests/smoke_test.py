@@ -39,7 +39,6 @@ with open(ini_dst, "w", encoding="utf-8") as f:
         "PosX=0\n"
         "PosY=0\n"
         "AlwaysOnTop=0\n"
-        "LockWindowStyle=1\n"
         "SpoofDisplayResolution=1\n\n"
         "[FrameRate]\n"
         "FPSLimit=30\n"

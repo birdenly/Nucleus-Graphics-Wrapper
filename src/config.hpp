@@ -13,7 +13,6 @@ struct Config {
     int  posX                   = 0;     // 0,0 = do not override position
     int  posY                   = 0;
     bool alwaysOnTop            = false;
-    bool lockWindowStyle        = true;
     bool spoofDisplayResolution = false;
     bool keepAspectRatio        = false; // Preserve aspect ratio with black bars (letterbox/pillarbox)
     double aspectRatio          = 0.0;   // 0 = auto from game's backbuffer, or decimal e.g. 1.777, 1.333

@@ -48,7 +48,6 @@ Height=0
 PosX=0
 PosY=0
 AlwaysOnTop=0
-LockWindowStyle=1
 SpoofDisplayResolution=0
 KeepAspectRatio=0
 AspectRatio=0
@@ -92,7 +91,6 @@ EnableLog=1
 | `Window.Width` / `Height` | Overrides window, swapchain, and DXGI mode-list resolution when both are `> 0` (`0` = disabled). |
 | `Window.PosX` / `PosY` | Forces window position when either is non-zero (`0, 0` = disabled). |
 | `Window.AlwaysOnTop` | Keeps the game window topmost. |
-| `Window.LockWindowStyle` | Prevents the game from restoring borders or overriding size/position. |
 | `Window.SpoofDisplayResolution` | Spoofs `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` and filters larger DXGI display modes above `Width` × `Height`. |
 | `Window.KeepAspectRatio` | Prevents stretched rendering by keeping the aspect ratio with black bars (letterbox/pillarbox) via D3D8/D3D9 `Present` dest rect and DXGI `ASPECT_RATIO_STRETCH`. |
 | `Window.AspectRatio` | Target decimal aspect ratio when `KeepAspectRatio=1` (`0` = auto from game backbuffer, or decimal e.g. `1.777`, `1.333`). |
