@@ -1,6 +1,7 @@
 #include "config.hpp"
 #include "d3d8_hooks.hpp"
 #include "d3d9_hooks.hpp"
+#include "ddraw_hooks.hpp"
 #include "dxgi_hooks.hpp"
 #include "fps_limiter.hpp"
 #include "log.hpp"
@@ -21,6 +22,7 @@ enum Status : unsigned {
     D3D8Ready    = 16,
     OpenGLReady  = 32,
     XInputReady  = 64,
+    DDrawReady   = 128,
 };
 
 std::atomic<unsigned> g_status{0};
@@ -41,6 +43,7 @@ DWORD WINAPI WatcherThread(void*) {
         if (TryInstallDxgiHooks())   g_status.fetch_or(DxgiReady);
         if (TryInstallD3D9Hooks())   g_status.fetch_or(D3D9Ready);
         if (TryInstallD3D8Hooks())   g_status.fetch_or(D3D8Ready);
+        if (TryInstallDDrawHooks())  g_status.fetch_or(DDrawReady);
         if (TryInstallOpenGLHooks()) g_status.fetch_or(OpenGLReady);
         if (TryInstallXInputHooks()) g_status.fetch_or(XInputReady);
         TickAutoHideCursor();
@@ -100,6 +103,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
         if (ngw::TryInstallDxgiHooks())   ngw::g_status.fetch_or(ngw::DxgiReady);
         if (ngw::TryInstallD3D9Hooks())   ngw::g_status.fetch_or(ngw::D3D9Ready);
         if (ngw::TryInstallD3D8Hooks())   ngw::g_status.fetch_or(ngw::D3D8Ready);
+        if (ngw::TryInstallDDrawHooks())  ngw::g_status.fetch_or(ngw::DDrawReady);
         if (ngw::TryInstallOpenGLHooks()) ngw::g_status.fetch_or(ngw::OpenGLReady);
         if (ngw::TryInstallXInputHooks()) ngw::g_status.fetch_or(ngw::XInputReady);
 

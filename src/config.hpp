@@ -36,6 +36,7 @@ struct Config {
     bool hookD3D9               = true;  // DX9 / DX9Ex
     bool hookD3D8               = true;  // DX8 (x86)
     bool d3d8to9                = false; // Delegate Direct3DCreate8 to d3d8to9.dll (x86)
+    bool hookDDraw              = true;  // DirectDraw / D3D6 / D3D7 (x86)
     bool hookOpenGL             = true;  // OpenGL
 
     // [Input.XInput]
