@@ -36,13 +36,14 @@ add_library(NucleusGraphicsWrapper SHARED
   src/d3d9_hooks.cpp
   src/d3d8_hooks.cpp
   src/ddraw_hooks.cpp
+  src/ddraw_to9.cpp
   src/dinput_hooks.cpp
   src/opengl_hooks.cpp
   src/xinput_hooks.cpp
   src/main.cpp
 )
 target_include_directories(NucleusGraphicsWrapper PRIVATE src)
-target_link_libraries(NucleusGraphicsWrapper PRIVATE minhook user32 gdi32 winmm)
+target_link_libraries(NucleusGraphicsWrapper PRIVATE minhook user32 gdi32 winmm dxguid)
 target_compile_definitions(NucleusGraphicsWrapper PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 set_target_properties(NucleusGraphicsWrapper PROPERTIES PREFIX "" SUFFIX ".asi")
 

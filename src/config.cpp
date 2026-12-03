@@ -33,21 +33,6 @@ double ReadDouble(const wchar_t* ini, const wchar_t* sec, const wchar_t* key, do
     return val;
 }
 
-double ReadAspectRatio(const wchar_t* ini, const wchar_t* sec, const wchar_t* key) {
-    wchar_t buf[64]{};
-    GetPrivateProfileStringW(sec, key, L"0", buf, 64, ini);
-    if (buf[0] == L'\0') return 0.0;
-    // Support "16:9", "4:3", "16:10" or decimal "1.777"
-    const wchar_t* colon = wcschr(buf, L':');
-    if (colon) {
-        double w = std::wcstod(buf, nullptr);
-        double h = std::wcstod(colon + 1, nullptr);
-        return (w > 0.0 && h > 0.0) ? (w / h) : 0.0;
-    }
-    double val = std::wcstod(buf, nullptr);
-    return val > 0.0 ? val : 0.0;
-}
-
 } // namespace
 
 void LoadConfig(const std::wstring& iniPath) {
@@ -66,7 +51,8 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.lockWindowStyle        = ReadBool(p, L"Window", L"LockWindowStyle", true);
     g_cfg.spoofDisplayResolution = ReadBool(p, L"Window", L"SpoofDisplayResolution", false);
     g_cfg.keepAspectRatio        = ReadBool(p, L"Window", L"KeepAspectRatio", false);
-    g_cfg.aspectRatio            = ReadAspectRatio(p, L"Window", L"AspectRatio");
+    g_cfg.aspectRatio            = ReadDouble(p, L"Window", L"AspectRatio", 0.0);
+    if (g_cfg.aspectRatio < 0.0) g_cfg.aspectRatio = 0.0;
 
     if (!g_cfg.hasResolutionOverride()) {
         g_cfg.spoofDisplayResolution = false;
@@ -83,8 +69,9 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.blockDeactivateMessages = ReadBool(p, L"Focus", L"BlockDeactivateMessages", true);
     g_cfg.unconfineCursor         = ReadBool(p, L"Focus", L"UnconfineCursor", true);
     g_cfg.preventMouseHijack      = ReadBool(p, L"Focus", L"PreventMouseHijack", true);
-    g_cfg.hideCursor              = ReadBool(p, L"Focus", L"HideCursor", false);
-    g_cfg.autoHideCursor          = ReadBool(p, L"Focus", L"AutoHideCursor", false);
+
+    // [Misc]
+    g_cfg.autoHideCursor          = ReadBool(p, L"Misc", L"AutoHideCursor", false);
 
     // [Graphics]
     g_cfg.hookDXGI   = ReadBool(p, L"Graphics", L"HookDXGI", true);

@@ -14,7 +14,7 @@ If you want to give a thanks: https://ko-fi.com/birden
   - **DXGI (DX10 / DX11 / DX12):** Hooks `CreateSwapChain`, `CreateSwapChainForHwnd`, `D3D11CreateDeviceAndSwapChain`, `Present`, `Present1`, `SetFullscreenState`, `ResizeBuffers`, `ResizeTarget`, and `IDXGIOutput::GetDisplayModeList` (injects/filters custom split-screen resolutions).
   - **Direct3D 9 / 9Ex:** Hooks `Direct3DCreate9(Ex)`, `CreateDevice(Ex)`, `Present(Ex)`, and `Reset(Ex)`.
   - **Direct3D 8 (x86) + Optional `d3d8to9`:** Hooks `Direct3DCreate8`, `CreateDevice`, `Present`, and `Reset` natively, or optionally delegates to `d3d8to9.dll` (`D3D8to9=1`) so DX8 games run through DX9 with full DX9 hooks.
-  - **DirectDraw / Direct3D 6 & 7 (x86) + Optional `DDrawTo9`:** Hooks `DirectDrawCreate(Ex)`, `SetCooperativeLevel` (windowed `DDSCL_NORMAL`), `SetDisplayMode`, `CreateSurface`, and primary surface `Flip`/`Blt` for FPS limiting, or optionally delegates to `ddraw_d3d9.dll` (`DDrawTo9=1`) so D3D6/7 games run through DX9/DX11 with full wrapper hooks.
+  - **DirectDraw / Direct3D 6 & 7 (x86) + Built-in Native `DDrawTo9`:** Hooks `DirectDrawCreate(Ex)`, `SetCooperativeLevel` (windowed `DDSCL_NORMAL`), `SetDisplayMode`, `CreateSurface`, and primary surface `Flip`/`Blt`, or translates DirectDraw surfaces (8/16/24/32-bit, palettes, clippers, GDI DC, blits, flips) natively to Direct3D 9 (`DDrawTo9=1`) with zero external DLLs.
   - **OpenGL:** Hooks `wglSwapBuffers` and `wglSwapIntervalEXT`.
 - **Win32 Window & Display Control:** Forces windowed + borderless style, blocks exclusive fullscreen (`ChangeDisplaySettings*` `CDS_FULLSCREEN`), locks window size/position/style, and optionally spoofs `GetSystemMetrics` screen dimensions for split-screen resolutions.
 - **Background Focus, Anti Mouse-Hijack & Cursor Control:** Spoofs `GetForegroundWindow` / `GetActiveWindow` / `GetFocus`, blocks window deactivation messages (`WM_ACTIVATE`, `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_KILLFOCUS`) via `WndProc` subclassing, unconfines `ClipCursor`, prevents old games from hijacking the mouse or blocking Alt+Tab (`PreventMouseHijack=1`: forces DirectInput `DISCL_NONEXCLUSIVE` and blocks `SetCursorPos`/`SetCapture` when unfocused), hides duplicate cursors (`HideCursor`), or auto-hides the cursor after inactivity (`AutoHideCursor`).
@@ -63,7 +63,8 @@ FakeForeground=1
 BlockDeactivateMessages=1
 UnconfineCursor=1
 PreventMouseHijack=1
-HideCursor=0
+
+[Misc]
 AutoHideCursor=0
 
 [Graphics]
@@ -94,7 +95,7 @@ EnableLog=1
 | `Window.LockWindowStyle` | Prevents the game from restoring borders or overriding size/position. |
 | `Window.SpoofDisplayResolution` | Spoofs `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` and filters larger DXGI display modes above `Width` × `Height`. |
 | `Window.KeepAspectRatio` | Prevents stretched rendering by keeping the aspect ratio with black bars (letterbox/pillarbox) via D3D8/D3D9 `Present` dest rect and DXGI `ASPECT_RATIO_STRETCH`. |
-| `Window.AspectRatio` | Target aspect ratio when `KeepAspectRatio=1` (`0` = auto from game backbuffer, or e.g. `16:9`, `4:3`, `16:10`, `1.777`). |
+| `Window.AspectRatio` | Target decimal aspect ratio when `KeepAspectRatio=1` (`0` = auto from game backbuffer, or decimal e.g. `1.777`, `1.333`). |
 | `FrameRate.FPSLimit` | Target FPS (`0` = unlimited). |
 | `FrameRate.BackgroundFPSLimit` | Optional FPS limit when unfocused (`0` = same as `FPSLimit`, `-1` = unlimited). |
 | `FrameRate.VSync` | `-1` = game default, `0` = force off, `1` = force on. |
@@ -102,10 +103,9 @@ EnableLog=1
 | `Focus.BlockDeactivateMessages` | Blocks `WM_ACTIVATE(WA_INACTIVE)`, `WM_ACTIVATEAPP(FALSE)`, `WM_NCACTIVATE(FALSE)`, `WM_KILLFOCUS`. |
 | `Focus.UnconfineCursor` | Prevents the game from trapping the mouse cursor with `ClipCursor`. |
 | `Focus.PreventMouseHijack` | Forces DirectInput `DISCL_NONEXCLUSIVE` (fixes broken Alt+Tab in legacy games) and blocks `SetCursorPos`/`SetCapture` when unfocused. |
-| `Focus.HideCursor` | Always hides the Windows cursor inside the instance. |
-| `Focus.AutoHideCursor` | Automatically hides the Windows cursor after 3s of mouse inactivity and shows it again on mouse movement. |
+| `Misc.AutoHideCursor` | Automatically hides the Windows cursor after 3s of mouse inactivity and shows it again on mouse movement. |
 | `Graphics.D3D8to9` | On x86 DX8 games, delegates `Direct3DCreate8` to `d3d8to9.dll` (if placed beside the `.asi`). |
-| `Graphics.DDrawTo9` | On x86 D3D6/7 games, delegates `DirectDrawCreate(Ex)` to `ddraw_d3d9.dll` (e.g. `dxwrapper`/`dgVoodoo` DDraw DLL placed beside the `.asi`). |
+| `Graphics.DDrawTo9` | On x86 DirectDraw games, enables the built-in native DirectDraw → Direct3D 9 translator (8/16/24/32-bit surfaces, palettes, blits, flips, no external DLLs). |
 | `Input.XInput.Enable` | Enables XInput controller slot filtering for this instance (`0` = off, `1` = on). |
 | `Input.XInput.Rehook` | Periodically re-applies XInput hooks in case another wrapper or SDK overwrites them. |
 | `Input.XInput.AllowedSlots` | Comma-separated controller slots (`0`–`3`) allowed to reach this instance (all others report disconnected). |

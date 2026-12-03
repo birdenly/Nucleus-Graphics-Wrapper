@@ -16,7 +16,7 @@ struct Config {
     bool lockWindowStyle        = true;
     bool spoofDisplayResolution = false;
     bool keepAspectRatio        = false; // Preserve aspect ratio with black bars (letterbox/pillarbox)
-    double aspectRatio          = 0.0;   // 0 = auto from game's backbuffer, or e.g. 16:9 / 4:3 / 1.777
+    double aspectRatio          = 0.0;   // 0 = auto from game's backbuffer, or decimal e.g. 1.777, 1.333
 
     bool hasResolutionOverride() const { return width > 0 && height > 0; }
     bool hasPositionOverride()   const { return posX != 0 || posY != 0; }
@@ -31,7 +31,8 @@ struct Config {
     bool blockDeactivateMessages = true;
     bool unconfineCursor         = true;
     bool preventMouseHijack      = true;  // Blocks SetCursorPos/SetCapture when unfocused + forces DirectInput DISCL_NONEXCLUSIVE
-    bool hideCursor              = false;
+
+    // [Misc]
     bool autoHideCursor          = false; // Hide cursor after inactivity, show on mouse move
 
     // [Graphics]
@@ -40,7 +41,7 @@ struct Config {
     bool hookD3D8               = true;  // DX8 (x86)
     bool d3d8to9                = false; // Delegate Direct3DCreate8 to d3d8to9.dll (x86)
     bool hookDDraw              = true;  // DirectDraw / D3D6 / D3D7 (x86)
-    bool ddrawTo9               = false; // Delegate DirectDrawCreate(Ex) to ddraw_d3d9.dll (x86)
+    bool ddrawTo9               = false; // Native DirectDraw -> D3D9 translation (x86)
     bool hookOpenGL             = true;  // OpenGL
 
     // [Input.XInput]

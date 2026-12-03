@@ -104,10 +104,6 @@ LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 return 1;
             }
         }
-        if (g_cfg.hideCursor && msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT) {
-            SetCursor(nullptr);
-            return TRUE;
-        }
         if (g_cfg.blockDeactivateMessages) {
             switch (msg) {
                 case WM_ACTIVATE:
@@ -145,7 +141,7 @@ LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 }
 
 void SubclassGameWindow(HWND hwnd) {
-    if ((!g_cfg.blockDeactivateMessages && !g_cfg.autoHideCursor && !g_cfg.hideCursor && !g_cfg.keepAspectRatio) || !hwnd || !IsWindow(hwnd)) return;
+    if ((!g_cfg.blockDeactivateMessages && !g_cfg.autoHideCursor && !g_cfg.keepAspectRatio) || !hwnd || !IsWindow(hwnd)) return;
     if (GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId()) {
         // SetWindowLongPtrW for GWL_WNDPROC is safe across threads in the same process on Windows,
         // but check if already subclassed first.
@@ -332,7 +328,7 @@ BOOL WINAPI Hk_ClipCursor(const RECT* rect) {
 }
 
 int WINAPI Hk_ShowCursor(BOOL show) {
-    if ((g_cfg.hideCursor || (g_cfg.autoHideCursor && g_cursorAutoHidden.load(std::memory_order_relaxed))) && show) {
+    if (g_cfg.autoHideCursor && g_cursorAutoHidden.load(std::memory_order_relaxed) && show) {
         return o_ShowCursor(FALSE);
     }
     return o_ShowCursor(show);
