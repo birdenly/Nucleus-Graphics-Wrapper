@@ -1,0 +1,8 @@
+obj/
+bin/
+build/
+dist/
+*.log
+*.asi
+*.zip
+.vscode/
