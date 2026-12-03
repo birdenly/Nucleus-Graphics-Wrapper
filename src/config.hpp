@@ -15,6 +15,8 @@ struct Config {
     bool alwaysOnTop            = false;
     bool lockWindowStyle        = true;
     bool spoofDisplayResolution = false;
+    bool keepAspectRatio        = false; // Preserve aspect ratio with black bars (letterbox/pillarbox)
+    double aspectRatio          = 0.0;   // 0 = auto from game's backbuffer, or e.g. 16:9 / 4:3 / 1.777
 
     bool hasResolutionOverride() const { return width > 0 && height > 0; }
     bool hasPositionOverride()   const { return posX != 0 || posY != 0; }

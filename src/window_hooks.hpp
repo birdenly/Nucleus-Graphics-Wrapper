@@ -10,4 +10,7 @@ void TickAutoHideCursor();
 HWND GetTrackedGameWindow();
 HWND RealGetForegroundWindow();
 
+// Computes a centered letterbox/pillarbox RECT inside (containerW x containerH) for targetAspect.
+bool ComputeAspectRect(int containerW, int containerH, double targetAspect, RECT& outRect);
+
 }

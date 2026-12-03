@@ -50,6 +50,8 @@ PosY=0
 AlwaysOnTop=0
 LockWindowStyle=1
 SpoofDisplayResolution=0
+KeepAspectRatio=0
+AspectRatio=0
 
 [FrameRate]
 FPSLimit=0
@@ -91,6 +93,8 @@ EnableLog=1
 | `Window.AlwaysOnTop` | Keeps the game window topmost. |
 | `Window.LockWindowStyle` | Prevents the game from restoring borders or overriding size/position. |
 | `Window.SpoofDisplayResolution` | Spoofs `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` and filters larger DXGI display modes above `Width` × `Height`. |
+| `Window.KeepAspectRatio` | Prevents stretched rendering by keeping the aspect ratio with black bars (letterbox/pillarbox) via D3D8/D3D9 `Present` dest rect and DXGI `ASPECT_RATIO_STRETCH`. |
+| `Window.AspectRatio` | Target aspect ratio when `KeepAspectRatio=1` (`0` = auto from game backbuffer, or e.g. `16:9`, `4:3`, `16:10`, `1.777`). |
 | `FrameRate.FPSLimit` | Target FPS (`0` = unlimited). |
 | `FrameRate.BackgroundFPSLimit` | Optional FPS limit when unfocused (`0` = same as `FPSLimit`, `-1` = unlimited). |
 | `FrameRate.VSync` | `-1` = game default, `0` = force off, `1` = force on. |

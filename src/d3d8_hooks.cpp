@@ -38,6 +38,7 @@ constexpr UINT kD3DSwapEffectDiscard = 1;
 constexpr UINT kD3DSwapEffectFlip    = 2;
 
 std::atomic<bool> g_d3d8Hooked{false};
+std::atomic<double> g_d3d8GameAspect{0.0};
 SRWLOCK g_vtableLock = SRWLOCK_INIT;
 std::unordered_set<void*> g_hookedVtables;
 
@@ -72,6 +73,9 @@ void HookVtableSlot(void* iface, size_t slot, void* detour, T* orig, const char*
 
 void PatchPresentParams8(D3DPRESENT_PARAMETERS8* pp) {
     if (!pp) return;
+    if (pp->BackBufferWidth > 0 && pp->BackBufferHeight > 0 && g_d3d8GameAspect.load() <= 0.0) {
+        g_d3d8GameAspect.store(static_cast<double>(pp->BackBufferWidth) / static_cast<double>(pp->BackBufferHeight));
+    }
     if (g_cfg.forceWindowed) {
         pp->Windowed = TRUE;
         pp->FullScreen_RefreshRateInHz = 0;
@@ -79,8 +83,20 @@ void PatchPresentParams8(D3DPRESENT_PARAMETERS8* pp) {
         if (pp->SwapEffect == kD3DSwapEffectFlip) pp->SwapEffect = kD3DSwapEffectDiscard;
     }
     if (g_cfg.hasResolutionOverride()) {
-        pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
-        pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
+        if (g_cfg.keepAspectRatio) {
+            double aspect = g_cfg.aspectRatio > 0.0 ? g_cfg.aspectRatio : g_d3d8GameAspect.load();
+            RECT fitted{};
+            if (ComputeAspectRect(g_cfg.width, g_cfg.height, aspect, fitted)) {
+                pp->BackBufferWidth = static_cast<UINT>(fitted.right - fitted.left);
+                pp->BackBufferHeight = static_cast<UINT>(fitted.bottom - fitted.top);
+            } else {
+                pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
+                pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
+            }
+        } else {
+            pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
+            pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
+        }
     }
 }
 
@@ -94,6 +110,18 @@ HRESULT STDMETHODCALLTYPE Hk_Reset8(void* dev, D3DPRESENT_PARAMETERS8* pp) {
 
 HRESULT STDMETHODCALLTYPE Hk_Present8(void* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     LogOnce("d3d8_present", "[D3D8] Present active");
+    RECT aspectDst{};
+    if (!dst && g_cfg.keepAspectRatio) {
+        HWND target = wnd ? wnd : GetTrackedGameWindow();
+        RECT client{};
+        double aspect = g_cfg.aspectRatio > 0.0 ? g_cfg.aspectRatio : g_d3d8GameAspect.load();
+        if (target && GetClientRect(target, &client) &&
+            ComputeAspectRect(client.right - client.left, client.bottom - client.top, aspect, aspectDst)) {
+            dst = &aspectDst;
+            LogOnce("d3d8_aspect", "[D3D8] Presenting with aspect-ratio black bars (%ldx%ld)",
+                    aspectDst.right - aspectDst.left, aspectDst.bottom - aspectDst.top);
+        }
+    }
     HRESULT hr = o_Present8(dev, src, dst, wnd, dirty);
     if (SUCCEEDED(hr)) LimitFrameRate(wnd);
     return hr;

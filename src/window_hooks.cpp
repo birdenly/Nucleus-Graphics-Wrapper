@@ -96,6 +96,14 @@ LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 return TRUE;
             }
         }
+        if (g_cfg.keepAspectRatio && msg == WM_ERASEBKGND) {
+            HDC hdc = reinterpret_cast<HDC>(wParam);
+            RECT rc{};
+            if (hdc && GetClientRect(hwnd, &rc)) {
+                FillRect(hdc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+                return 1;
+            }
+        }
         if (g_cfg.hideCursor && msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT) {
             SetCursor(nullptr);
             return TRUE;
@@ -137,7 +145,7 @@ LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 }
 
 void SubclassGameWindow(HWND hwnd) {
-    if ((!g_cfg.blockDeactivateMessages && !g_cfg.autoHideCursor && !g_cfg.hideCursor) || !hwnd || !IsWindow(hwnd)) return;
+    if ((!g_cfg.blockDeactivateMessages && !g_cfg.autoHideCursor && !g_cfg.hideCursor && !g_cfg.keepAspectRatio) || !hwnd || !IsWindow(hwnd)) return;
     if (GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId()) {
         // SetWindowLongPtrW for GWL_WNDPROC is safe across threads in the same process on Windows,
         // but check if already subclassed first.
@@ -413,6 +421,25 @@ void ApplyWindowSettings(HWND hwnd) {
     if (g_cfg.unconfineCursor && o_ClipCursor) o_ClipCursor(nullptr);
 
     g_inInternalWindowOp = false;
+}
+
+bool ComputeAspectRect(int containerW, int containerH, double targetAspect, RECT& outRect) {
+    if (containerW <= 0 || containerH <= 0 || targetAspect <= 0.0) return false;
+    double containerAspect = static_cast<double>(containerW) / static_cast<double>(containerH);
+    if (containerAspect > targetAspect) {
+        // Pillarbox (black bars on left & right)
+        int fitW = static_cast<int>(containerH * targetAspect + 0.5);
+        if (fitW > containerW) fitW = containerW;
+        int padX = (containerW - fitW) / 2;
+        outRect = { padX, 0, padX + fitW, containerH };
+    } else {
+        // Letterbox (black bars on top & bottom)
+        int fitH = static_cast<int>(containerW / targetAspect + 0.5);
+        if (fitH > containerH) fitH = containerH;
+        int padY = (containerH - fitH) / 2;
+        outRect = { 0, padY, containerW, padY + fitH };
+    }
+    return true;
 }
 
 void TickAutoHideCursor() {

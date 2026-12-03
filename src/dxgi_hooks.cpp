@@ -16,6 +16,7 @@ namespace {
 
 std::atomic<bool> g_dxgiHooked{false};
 std::atomic<bool> g_d3d11Hooked{false};
+std::atomic<double> g_dxgiGameAspect{0.0};
 SRWLOCK g_vtableLock = SRWLOCK_INIT;
 std::unordered_set<void*> g_hookedVtables;
 
@@ -172,10 +173,31 @@ HRESULT STDMETHODCALLTYPE Hk_GetDisplayModeList(
     return overflow ? DXGI_ERROR_MORE_DATA : S_OK;
 }
 
+void ComputeDxgiBackbufferSize(UINT origW, UINT origH, UINT& outW, UINT& outH) {
+    if (origW > 0 && origH > 0 && g_dxgiGameAspect.load() <= 0.0) {
+        g_dxgiGameAspect.store(static_cast<double>(origW) / static_cast<double>(origH));
+    }
+    if (!g_cfg.hasResolutionOverride()) {
+        outW = origW;
+        outH = origH;
+        return;
+    }
+    if (g_cfg.keepAspectRatio) {
+        double aspect = g_cfg.aspectRatio > 0.0 ? g_cfg.aspectRatio : g_dxgiGameAspect.load();
+        RECT fitted{};
+        if (ComputeAspectRect(g_cfg.width, g_cfg.height, aspect, fitted)) {
+            outW = static_cast<UINT>(fitted.right - fitted.left);
+            outH = static_cast<UINT>(fitted.bottom - fitted.top);
+            return;
+        }
+    }
+    outW = static_cast<UINT>(g_cfg.width);
+    outH = static_cast<UINT>(g_cfg.height);
+}
+
 HRESULT STDMETHODCALLTYPE Hk_ResizeBuffers(IDXGISwapChain* sc, UINT count, UINT width, UINT height, DXGI_FORMAT fmt, UINT flags) {
     if (g_cfg.hasResolutionOverride() && width > 0 && height > 0) {
-        width = static_cast<UINT>(g_cfg.width);
-        height = static_cast<UINT>(g_cfg.height);
+        ComputeDxgiBackbufferSize(width, height, width, height);
     }
     return o_ResizeBuffers(sc, count, width, height, fmt, flags);
 }
@@ -215,8 +237,8 @@ HRESULT STDMETHODCALLTYPE Hk_CreateSwapChain(IDXGIFactory* factory, IUnknown* de
         local = *desc;
         if (g_cfg.forceWindowed) local.Windowed = TRUE;
         if (g_cfg.hasResolutionOverride()) {
-            local.BufferDesc.Width = static_cast<UINT>(g_cfg.width);
-            local.BufferDesc.Height = static_cast<UINT>(g_cfg.height);
+            ComputeDxgiBackbufferSize(local.BufferDesc.Width, local.BufferDesc.Height,
+                                      local.BufferDesc.Width, local.BufferDesc.Height);
         }
         if (local.OutputWindow) RegisterGameWindow(local.OutputWindow);
         desc = &local;
@@ -236,8 +258,14 @@ HRESULT STDMETHODCALLTYPE Hk_CreateSwapChainForHwnd(
     if (desc) {
         localDesc = *desc;
         if (g_cfg.hasResolutionOverride()) {
-            localDesc.Width = static_cast<UINT>(g_cfg.width);
-            localDesc.Height = static_cast<UINT>(g_cfg.height);
+            ComputeDxgiBackbufferSize(localDesc.Width, localDesc.Height,
+                                      localDesc.Width, localDesc.Height);
+        }
+        if (g_cfg.keepAspectRatio &&
+            (localDesc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD ||
+             localDesc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL)) {
+            localDesc.Scaling = DXGI_SCALING_ASPECT_RATIO_STRETCH;
+            LogOnce("dxgi_aspect", "[DXGI] Enabled DXGI_SCALING_ASPECT_RATIO_STRETCH for black bars");
         }
         desc = &localDesc;
     }
@@ -310,8 +338,8 @@ HRESULT WINAPI Hk_D3D11CreateDeviceAndSwapChain(
         local = *desc;
         if (g_cfg.forceWindowed) local.Windowed = TRUE;
         if (g_cfg.hasResolutionOverride()) {
-            local.BufferDesc.Width = static_cast<UINT>(g_cfg.width);
-            local.BufferDesc.Height = static_cast<UINT>(g_cfg.height);
+            ComputeDxgiBackbufferSize(local.BufferDesc.Width, local.BufferDesc.Height,
+                                      local.BufferDesc.Width, local.BufferDesc.Height);
         }
         if (local.OutputWindow) RegisterGameWindow(local.OutputWindow);
         desc = &local;

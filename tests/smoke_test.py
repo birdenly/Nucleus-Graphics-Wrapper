@@ -130,11 +130,14 @@ d3d11 = ctypes.WinDLL("d3d11.dll")
 ctypes.WinDLL("d3d9.dll")
 ctypes.WinDLL("opengl32.dll")
 xinput = ctypes.WinDLL("xinput1_4.dll")
-time.sleep(0.25)
-
-status = ngw.NGW_GetStatus()
-# Started(1) | WindowReady(2) | DxgiReady(4) | D3D9Ready(8) | OpenGLReady(32) | XInputReady(64)
+# Wait up to 2s for WatcherThread to hook all dynamically loaded DLLs
 expected_bits = 1 | 2 | 4 | 8 | 32 | 64
+status = 0
+for _ in range(80):
+    status = ngw.NGW_GetStatus()
+    if (status & expected_bits) == expected_bits:
+        break
+    time.sleep(0.025)
 assert (status & expected_bits) == expected_bits, f"Missing hook bits: status={bin(status)}"
 print(f"[PASS] All dynamic graphics + XInput APIs hooked (status={status})")
 

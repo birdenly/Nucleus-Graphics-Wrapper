@@ -12,6 +12,7 @@ namespace ngw {
 namespace {
 
 std::atomic<bool> g_d3d9Hooked{false};
+std::atomic<double> g_d3d9GameAspect{0.0};
 SRWLOCK g_vtableLock = SRWLOCK_INIT;
 std::unordered_set<void*> g_hookedVtables;
 
@@ -55,20 +56,45 @@ void HookVtableSlot(void* iface, size_t slot, void* detour, T* orig, const char*
 
 void PatchPresentParams(D3DPRESENT_PARAMETERS* pp) {
     if (!pp) return;
+    if (pp->BackBufferWidth > 0 && pp->BackBufferHeight > 0 && g_d3d9GameAspect.load() <= 0.0) {
+        g_d3d9GameAspect.store(static_cast<double>(pp->BackBufferWidth) / static_cast<double>(pp->BackBufferHeight));
+    }
     if (g_cfg.forceWindowed) {
         pp->Windowed = TRUE;
         pp->FullScreen_RefreshRateInHz = 0;
         if (pp->SwapEffect == D3DSWAPEFFECT_FLIP) pp->SwapEffect = D3DSWAPEFFECT_DISCARD;
     }
     if (g_cfg.hasResolutionOverride()) {
-        pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
-        pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
+        if (g_cfg.keepAspectRatio) {
+            double aspect = g_cfg.aspectRatio > 0.0 ? g_cfg.aspectRatio : g_d3d9GameAspect.load();
+            RECT fitted{};
+            if (ComputeAspectRect(g_cfg.width, g_cfg.height, aspect, fitted)) {
+                pp->BackBufferWidth = static_cast<UINT>(fitted.right - fitted.left);
+                pp->BackBufferHeight = static_cast<UINT>(fitted.bottom - fitted.top);
+            } else {
+                pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
+                pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
+            }
+        } else {
+            pp->BackBufferWidth = static_cast<UINT>(g_cfg.width);
+            pp->BackBufferHeight = static_cast<UINT>(g_cfg.height);
+        }
     }
     if (g_cfg.vsync == 0) {
         pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     } else if (g_cfg.vsync == 1) {
         pp->PresentationInterval = D3DPRESENT_INTERVAL_ONE;
     }
+}
+
+bool ComputeD3D9DestRect(HWND wnd, RECT& outRect) {
+    if (!g_cfg.keepAspectRatio) return false;
+    HWND target = wnd ? wnd : GetTrackedGameWindow();
+    if (!target) return false;
+    RECT client{};
+    if (!GetClientRect(target, &client)) return false;
+    double aspect = g_cfg.aspectRatio > 0.0 ? g_cfg.aspectRatio : g_d3d9GameAspect.load();
+    return ComputeAspectRect(client.right - client.left, client.bottom - client.top, aspect, outRect);
 }
 
 HRESULT STDMETHODCALLTYPE Hk_Reset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
@@ -90,6 +116,12 @@ HRESULT STDMETHODCALLTYPE Hk_ResetEx(IDirect3DDevice9Ex* dev, D3DPRESENT_PARAMET
 
 HRESULT STDMETHODCALLTYPE Hk_Present(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     LogOnce("d3d9_present", "[D3D9] Present active");
+    RECT aspectDst{};
+    if (!dst && ComputeD3D9DestRect(wnd, aspectDst)) {
+        dst = &aspectDst;
+        LogOnce("d3d9_aspect", "[D3D9] Presenting with aspect-ratio black bars (%ldx%ld)",
+                aspectDst.right - aspectDst.left, aspectDst.bottom - aspectDst.top);
+    }
     HRESULT hr = o_Present(dev, src, dst, wnd, dirty);
     if (SUCCEEDED(hr)) LimitFrameRate(wnd);
     return hr;
@@ -97,6 +129,12 @@ HRESULT STDMETHODCALLTYPE Hk_Present(IDirect3DDevice9* dev, const RECT* src, con
 
 HRESULT STDMETHODCALLTYPE Hk_PresentEx(IDirect3DDevice9Ex* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty, DWORD flags) {
     LogOnce("d3d9_presentex", "[D3D9Ex] PresentEx active");
+    RECT aspectDst{};
+    if (!dst && ComputeD3D9DestRect(wnd, aspectDst)) {
+        dst = &aspectDst;
+        LogOnce("d3d9ex_aspect", "[D3D9Ex] Presenting with aspect-ratio black bars (%ldx%ld)",
+                aspectDst.right - aspectDst.left, aspectDst.bottom - aspectDst.top);
+    }
     HRESULT hr = o_PresentEx(dev, src, dst, wnd, dirty, flags);
     if (SUCCEEDED(hr)) LimitFrameRate(wnd);
     return hr;
