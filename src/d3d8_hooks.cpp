@@ -1,6 +1,6 @@
 #include "d3d8_hooks.hpp"
+#include "d3d8_to9_bridge.hpp"
 #include "config.hpp"
-#include "d3d9_hooks.hpp"
 #include "fps_limiter.hpp"
 #include "log.hpp"
 #include "window_hooks.hpp"
@@ -144,15 +144,8 @@ HRESULT STDMETHODCALLTYPE Hk_CreateDevice8(
 
 void* WINAPI Hk_Direct3DCreate8(UINT sdkVersion) {
     if (g_cfg.d3d8to9) {
-        std::wstring path = g_asiDir + L"\\d3d8to9.dll";
-        HMODULE d8to9 = LoadLibraryW(path.c_str());
-        if (d8to9) {
-            auto fn = reinterpret_cast<Direct3DCreate8_t>(GetProcAddress(d8to9, "Direct3DCreate8"));
-            if (fn) {
-                LogOnce("d3d8to9_delegated", "[D3D8] Delegating Direct3DCreate8 to d3d8to9.dll (DX8 -> DX9)");
-                TryInstallD3D9Hooks();
-                return fn(sdkVersion);
-            }
+        if (void* translated = CreateBuiltInD3D8To9(sdkVersion)) {
+            return translated;
         }
     }
 

@@ -13,7 +13,7 @@ If you want to give a thanks: https://ko-fi.com/birden
 - **Unified Multi-API Hooks:**
   - **DXGI (DX10 / DX11 / DX12):** Hooks `CreateSwapChain`, `CreateSwapChainForHwnd`, `D3D11CreateDeviceAndSwapChain`, `Present`, `Present1`, `SetFullscreenState`, `ResizeBuffers`, `ResizeTarget`, and `IDXGIOutput::GetDisplayModeList` (injects/filters custom split-screen resolutions).
   - **Direct3D 9 / 9Ex:** Hooks `Direct3DCreate9(Ex)`, `CreateDevice(Ex)`, `Present(Ex)`, and `Reset(Ex)`.
-  - **Direct3D 8 (x86) + Optional `d3d8to9`:** Hooks `Direct3DCreate8`, `CreateDevice`, `Present`, and `Reset` natively, or optionally delegates to `d3d8to9.dll` (`D3D8to9=1`) so DX8 games run through DX9 with full DX9 hooks.
+  - **Direct3D 8 (x86) + Built-in `crosire/d3d8to9`:** Hooks `Direct3DCreate8`, `CreateDevice`, `Present`, and `Reset` natively, or translates Direct3D 8 directly to Direct3D 9 (`D3D8to9=1`) using the embedded `crosire/d3d8to9` source (zero external DLLs).
   - **DirectDraw / Direct3D 6 & 7 (x86) + Built-in Native `DDrawTo9`:** Hooks `DirectDrawCreate(Ex)`, `SetCooperativeLevel` (windowed `DDSCL_NORMAL`), `SetDisplayMode`, `CreateSurface`, and primary surface `Flip`/`Blt`, or translates DirectDraw surfaces (8/16/24/32-bit, palettes, clippers, GDI DC, blits, flips) natively to Direct3D 9 (`DDrawTo9=1`) with zero external DLLs.
   - **OpenGL:** Hooks `wglSwapBuffers` and `wglSwapIntervalEXT`.
 - **Win32 Window & Display Control:** Forces windowed + borderless style, blocks exclusive fullscreen (`ChangeDisplaySettings*` `CDS_FULLSCREEN`), locks window size/position/style, and optionally spoofs `GetSystemMetrics` screen dimensions for split-screen resolutions.
@@ -102,7 +102,7 @@ EnableLog=1
 | `Focus.UnconfineCursor` | Prevents the game from trapping the mouse cursor with `ClipCursor`. |
 | `Focus.PreventMouseHijack` | Forces DirectInput `DISCL_NONEXCLUSIVE` (fixes broken Alt+Tab in legacy games) and blocks `SetCursorPos`/`SetCapture` when unfocused. |
 | `Misc.AutoHideCursor` | Automatically hides the Windows cursor after 3s of mouse inactivity and shows it again on mouse movement. |
-| `Graphics.D3D8to9` | On x86 DX8 games, delegates `Direct3DCreate8` to `d3d8to9.dll` (if placed beside the `.asi`). |
+| `Graphics.D3D8to9` | On x86 DX8 games, translates Direct3D 8 to Direct3D 9 using built-in `crosire/d3d8to9` (no external DLL needed). |
 | `Graphics.DDrawTo9` | On x86 DirectDraw games, enables the built-in native DirectDraw → Direct3D 9 translator (8/16/24/32-bit surfaces, palettes, blits, flips, no external DLLs). |
 | `Input.XInput.Enable` | Enables XInput controller slot filtering for this instance (`0` = off, `1` = on). |
 | `Input.XInput.Rehook` | Periodically re-applies XInput hooks in case another wrapper or SDK overwrites them. |

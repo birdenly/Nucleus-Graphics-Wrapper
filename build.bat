@@ -26,12 +26,19 @@ if not exist "%OBJ%" mkdir "%OBJ%"
 call "%VCVARS%" %ARCH% >nul || exit /b 1
 
 set "MH=%ROOT%third_party\minhook"
-if "%ARCH%"=="x64" (set "HDE=%MH%\src\hde\hde64.c") else (set "HDE=%MH%\src\hde\hde32.c")
+set "D8=%ROOT%third_party\d3d8to9\source"
+if "%ARCH%"=="x64" (
+    set "HDE=%MH%\src\hde\hde64.c"
+    set "D8SRCS="
+) else (
+    set "HDE=%MH%\src\hde\hde32.c"
+    set "D8SRCS="%D8%\d3d8to9_base.cpp" "%D8%\d3d8to9_device.cpp" "%D8%\d3d8to9_index_buffer.cpp" "%D8%\d3d8to9_surface.cpp" "%D8%\d3d8to9_swap_chain.cpp" "%D8%\d3d8to9_texture.cpp" "%D8%\d3d8to9_vertex_buffer.cpp" "%D8%\d3d8to9_volume.cpp" "%D8%\d3d8types.cpp" "%D8%\interface_query.cpp""
+)
 
 echo === Building %ARCH% ===
 cl /nologo /LD /O2 /MT /EHsc /std:c++17 /utf-8 /W4 /DNDEBUG ^
-   /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DUNICODE /D_UNICODE ^
-   /I"%ROOT%src" /I"%MH%\include" /Fo"%OBJ%\\" ^
+   /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DUNICODE /D_UNICODE /DD3D8TO9NOLOG ^
+   /I"%ROOT%src" /I"%MH%\include" /I"%D8%" /Fo"%OBJ%\\" ^
    "%ROOT%src\log.cpp" ^
    "%ROOT%src\config.cpp" ^
    "%ROOT%src\fps_limiter.cpp" ^
@@ -39,12 +46,14 @@ cl /nologo /LD /O2 /MT /EHsc /std:c++17 /utf-8 /W4 /DNDEBUG ^
    "%ROOT%src\dxgi_hooks.cpp" ^
    "%ROOT%src\d3d9_hooks.cpp" ^
    "%ROOT%src\d3d8_hooks.cpp" ^
+   "%ROOT%src\d3d8_to9_bridge.cpp" ^
    "%ROOT%src\ddraw_hooks.cpp" ^
    "%ROOT%src\ddraw_to9.cpp" ^
    "%ROOT%src\dinput_hooks.cpp" ^
    "%ROOT%src\opengl_hooks.cpp" ^
    "%ROOT%src\xinput_hooks.cpp" ^
    "%ROOT%src\main.cpp" ^
+   %D8SRCS% ^
    "%MH%\src\hook.c" "%MH%\src\buffer.c" "%MH%\src\trampoline.c" "%HDE%" ^
    /Fe"%OUT%\NucleusGraphicsWrapper.asi" ^
    /link /DLL user32.lib gdi32.lib winmm.lib dxguid.lib || exit /b 1
