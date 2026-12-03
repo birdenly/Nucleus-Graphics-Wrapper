@@ -76,6 +76,33 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.hookD3D8   = ReadBool(p, L"Graphics", L"HookD3D8", true);
     g_cfg.d3d8to9    = ReadBool(p, L"Graphics", L"D3D8to9", false);
     g_cfg.hookOpenGL = ReadBool(p, L"Graphics", L"HookOpenGL", true);
+
+    // [Input.XInput]
+    g_cfg.xinputEnable        = ReadBool(p, L"Input.XInput", L"Enable", false);
+    g_cfg.xinputRehook        = ReadBool(p, L"Input.XInput", L"Rehook", false);
+    g_cfg.xinputRemapToSlot0  = ReadBool(p, L"Input.XInput", L"RemapToPlayerOne", true);
+    g_cfg.xinputDisableRumble = ReadBool(p, L"Input.XInput", L"DisableRumble", false);
+
+    wchar_t slotsBuf[128]{};
+    GetPrivateProfileStringW(L"Input.XInput", L"AllowedSlots", L"0,1,2,3", slotsBuf, 128, p);
+    g_cfg.xinputAllowedCount = 0;
+    bool seen[4]{};
+    const wchar_t* cur = slotsBuf;
+    while (*cur && g_cfg.xinputAllowedCount < 4) {
+        while (*cur == L' ' || *cur == L'\t' || *cur == L',') ++cur;
+        if (!*cur) break;
+        wchar_t* end = nullptr;
+        long val = std::wcstol(cur, &end, 10);
+        if (end == cur) {
+            ++cur;
+            continue;
+        }
+        if (val >= 0 && val <= 3 && !seen[val]) {
+            seen[val] = true;
+            g_cfg.xinputAllowedSlots[g_cfg.xinputAllowedCount++] = static_cast<int>(val);
+        }
+        cur = end;
+    }
 }
 
 }

@@ -36,6 +36,7 @@ add_library(NucleusGraphicsWrapper SHARED
   src/d3d9_hooks.cpp
   src/d3d8_hooks.cpp
   src/opengl_hooks.cpp
+  src/xinput_hooks.cpp
   src/main.cpp
 )
 target_include_directories(NucleusGraphicsWrapper PRIVATE src)

@@ -40,6 +40,7 @@ cl /nologo /LD /O2 /MT /EHsc /std:c++17 /utf-8 /W4 /DNDEBUG ^
    "%ROOT%src\d3d9_hooks.cpp" ^
    "%ROOT%src\d3d8_hooks.cpp" ^
    "%ROOT%src\opengl_hooks.cpp" ^
+   "%ROOT%src\xinput_hooks.cpp" ^
    "%ROOT%src\main.cpp" ^
    "%MH%\src\hook.c" "%MH%\src\buffer.c" "%MH%\src\trampoline.c" "%HDE%" ^
    /Fe"%OUT%\NucleusGraphicsWrapper.asi" ^

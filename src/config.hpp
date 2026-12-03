@@ -36,6 +36,14 @@ struct Config {
     bool d3d8to9                = false; // Delegate Direct3DCreate8 to d3d8to9.dll (x86)
     bool hookOpenGL             = true;  // OpenGL
 
+    // [Input.XInput]
+    bool xinputEnable           = false; // Enable XInput slot filtering/remapping
+    bool xinputRehook           = false; // Re-hook if another module loads/overwrites XInput
+    bool xinputRemapToSlot0     = true;  // Remap allowed slots starting at game slot 0
+    bool xinputDisableRumble    = false; // Zero out vibration in XInputSetState
+    int  xinputAllowedCount     = 4;     // Number of allowed physical slots (0..4)
+    int  xinputAllowedSlots[4]  = {0, 1, 2, 3}; // Physical XInput indices allowed for this instance
+
     // [Logging]
     bool enableLog              = true;
 };

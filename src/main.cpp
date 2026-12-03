@@ -6,6 +6,7 @@
 #include "log.hpp"
 #include "opengl_hooks.hpp"
 #include "window_hooks.hpp"
+#include "xinput_hooks.hpp"
 #include "MinHook.h"
 #include <atomic>
 
@@ -19,6 +20,7 @@ enum Status : unsigned {
     D3D9Ready    = 8,
     D3D8Ready    = 16,
     OpenGLReady  = 32,
+    XInputReady  = 64,
 };
 
 std::atomic<unsigned> g_status{0};
@@ -40,6 +42,7 @@ DWORD WINAPI WatcherThread(void*) {
         if (TryInstallD3D9Hooks())   g_status.fetch_or(D3D9Ready);
         if (TryInstallD3D8Hooks())   g_status.fetch_or(D3D8Ready);
         if (TryInstallOpenGLHooks()) g_status.fetch_or(OpenGLReady);
+        if (TryInstallXInputHooks()) g_status.fetch_or(XInputReady);
         Sleep(50);
     }
     return 0;
@@ -97,6 +100,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
         if (ngw::TryInstallD3D9Hooks())   ngw::g_status.fetch_or(ngw::D3D9Ready);
         if (ngw::TryInstallD3D8Hooks())   ngw::g_status.fetch_or(ngw::D3D8Ready);
         if (ngw::TryInstallOpenGLHooks()) ngw::g_status.fetch_or(ngw::OpenGLReady);
+        if (ngw::TryInstallXInputHooks()) ngw::g_status.fetch_or(ngw::XInputReady);
 
         HANDLE t = CreateThread(nullptr, 0, ngw::WatcherThread, nullptr, 0, nullptr);
         if (t) CloseHandle(t);

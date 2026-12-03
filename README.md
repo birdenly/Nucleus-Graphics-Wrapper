@@ -18,6 +18,7 @@ If you want to give a thanks: https://ko-fi.com/birden
 - **Win32 Window & Display Control:** Forces windowed + borderless style, blocks exclusive fullscreen (`ChangeDisplaySettings*` `CDS_FULLSCREEN`), locks window size/position/style, and optionally spoofs `GetSystemMetrics` screen dimensions for split-screen resolutions.
 - **Background Focus & Cursor Control:** Spoofs `GetForegroundWindow` / `GetActiveWindow` / `GetFocus`, blocks window deactivation messages (`WM_ACTIVATE`, `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_KILLFOCUS`) via `WndProc` subclassing, unconfines `ClipCursor`, and optionally hides duplicate cursors.
 - **Hybrid Low-Jitter FPS Limiter:** Uses `QueryPerformanceCounter` + high-resolution waitable timer + sub-millisecond spin-wait, with separate `FPSLimit` and `BackgroundFPSLimit`.
+- **Per-Instance XInput Filtering & Slot Remapping (`[Input.XInput]`):** Hooks all XInput DLLs (`xinput1_4`, `xinput1_3`, `xinput9_1_0`, `xinput1_2`, `xinput1_1`, including ordinal 100 `XInputGetStateEx`) to restrict which physical controllers go to each instance, remap them to Player 1 (`slot 0`), optionally re-hook periodically, and disable rumble.
 - **Clean Per-Run Logging:** Recreates `NucleusGraphics.log` on every launch and deduplicates repeated hook hits.
 
 ---
@@ -69,6 +70,13 @@ HookD3D8=1
 D3D8to9=0
 HookOpenGL=1
 
+[Input.XInput]
+Enable=0
+Rehook=0
+AllowedSlots=0,1,2,3
+RemapToPlayerOne=1
+DisableRumble=0
+
 [Logging]
 EnableLog=1
 ```
@@ -90,6 +98,11 @@ EnableLog=1
 | `Focus.UnconfineCursor` | Prevents the game from trapping the mouse cursor with `ClipCursor`. |
 | `Focus.HideCursor` | Hides the Windows cursor inside the instance. |
 | `Graphics.D3D8to9` | On x86 DX8 games, delegates `Direct3DCreate8` to `d3d8to9.dll` (if placed beside the `.asi`). |
+| `Input.XInput.Enable` | Enables XInput controller filtering and slot remapping for this instance (`0` = off, `1` = on). |
+| `Input.XInput.Rehook` | Periodically re-applies XInput hooks in case another wrapper or SDK overwrites them. |
+| `Input.XInput.AllowedSlots` | Comma-separated physical controller indices (`0`–`3`) allowed to reach this instance (e.g. `1` or `2,3`). |
+| `Input.XInput.RemapToPlayerOne` | Remaps allowed physical controllers sequentially starting at slot `0` inside the game (`1` = on). |
+| `Input.XInput.DisableRumble` | Disables controller vibration (`XInputSetState`) for this instance. |
 
 ---
 

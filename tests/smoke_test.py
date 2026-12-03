@@ -56,6 +56,12 @@ with open(ini_dst, "w", encoding="utf-8") as f:
         "HookD3D8=1\n"
         "D3D8to9=0\n"
         "HookOpenGL=1\n\n"
+        "[Input.XInput]\n"
+        "Enable=1\n"
+        "Rehook=1\n"
+        "AllowedSlots=1\n"
+        "RemapToPlayerOne=1\n"
+        "DisableRumble=0\n\n"
         "[Logging]\n"
         "EnableLog=1\n"
     )
@@ -119,18 +125,25 @@ cds_res = user32.ChangeDisplaySettingsW(None, CDS_FULLSCREEN)
 assert cds_res == 0, f"Expected CDS_FULLSCREEN blocked (0), got {cds_res}"
 print("[PASS] ChangeDisplaySettingsW(CDS_FULLSCREEN) blocked")
 
-# 4) Dynamically load graphics DLLs and verify watcher hooks all of them
+# 4) Dynamically load graphics + XInput DLLs and verify watcher hooks all of them
 ctypes.WinDLL("dxgi.dll")
 d3d11 = ctypes.WinDLL("d3d11.dll")
 ctypes.WinDLL("d3d9.dll")
 ctypes.WinDLL("opengl32.dll")
+xinput = ctypes.WinDLL("xinput1_4.dll")
 time.sleep(0.25)
 
 status = ngw.NGW_GetStatus()
-# Started(1) | WindowReady(2) | DxgiReady(4) | D3D9Ready(8) | OpenGLReady(32)
-expected_bits = 1 | 2 | 4 | 8 | 32
+# Started(1) | WindowReady(2) | DxgiReady(4) | D3D9Ready(8) | OpenGLReady(32) | XInputReady(64)
+expected_bits = 1 | 2 | 4 | 8 | 32 | 64
 assert (status & expected_bits) == expected_bits, f"Missing hook bits: status={bin(status)}"
-print(f"[PASS] All dynamic graphics APIs hooked (status={status})")
+print(f"[PASS] All dynamic graphics + XInput APIs hooked (status={status})")
+
+# Verify XInput slot filtering (AllowedSlots=1 + RemapToPlayerOne=1 => slot 1..3 must return ERROR_DEVICE_NOT_CONNECTED=1167)
+state_buf = (ctypes.c_byte * 16)()
+res_blocked = xinput.XInputGetState(1, state_buf)
+assert res_blocked == 1167, f"Expected ERROR_DEVICE_NOT_CONNECTED (1167) for blocked slot 1, got {res_blocked}"
+print("[PASS] XInput slot filtering active (blocked logical slot 1 -> ERROR_DEVICE_NOT_CONNECTED)")
 
 # 5) Create a real D3D11 WARP Device + DXGI SwapChain requesting Fullscreen (Windowed=0)
 class DXGI_RATIONAL(ctypes.Structure):
