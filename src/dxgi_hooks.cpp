@@ -1,0 +1,287 @@
+#include "dxgi_hooks.hpp"
+#include "config.hpp"
+#include "fps_limiter.hpp"
+#include "log.hpp"
+#include "window_hooks.hpp"
+#include "MinHook.h"
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <dxgi1_5.h>
+#include <atomic>
+#include <unordered_set>
+
+namespace ngw {
+namespace {
+
+std::atomic<bool> g_dxgiHooked{false};
+std::atomic<bool> g_d3d11Hooked{false};
+SRWLOCK g_vtableLock = SRWLOCK_INIT;
+std::unordered_set<void*> g_hookedVtables;
+
+using CreateDXGIFactory_t  = HRESULT (WINAPI*)(REFIID, void**);
+using CreateDXGIFactory1_t = HRESULT (WINAPI*)(REFIID, void**);
+using CreateDXGIFactory2_t = HRESULT (WINAPI*)(UINT, REFIID, void**);
+using D3D11CreateDeviceAndSwapChain_t = HRESULT (WINAPI*)(
+    IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*, UINT, UINT,
+    const DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+
+using CreateSwapChain_t        = HRESULT (STDMETHODCALLTYPE*)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**);
+using CreateSwapChainForHwnd_t = HRESULT (STDMETHODCALLTYPE*)(IDXGIFactory2*, IUnknown*, HWND, const DXGI_SWAP_CHAIN_DESC1*, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*, IDXGIOutput*, IDXGISwapChain1**);
+using Present_t                = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+using Present1_t               = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
+using SetFullscreenState_t     = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, BOOL, IDXGIOutput*);
+using ResizeBuffers_t          = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+using ResizeTarget_t           = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, const DXGI_MODE_DESC*);
+
+CreateDXGIFactory_t             o_CreateDXGIFactory             = nullptr;
+CreateDXGIFactory1_t            o_CreateDXGIFactory1            = nullptr;
+CreateDXGIFactory2_t            o_CreateDXGIFactory2            = nullptr;
+D3D11CreateDeviceAndSwapChain_t o_D3D11CreateDeviceAndSwapChain = nullptr;
+
+CreateSwapChain_t        o_CreateSwapChain        = nullptr;
+CreateSwapChainForHwnd_t o_CreateSwapChainForHwnd = nullptr;
+Present_t                o_Present                = nullptr;
+Present1_t               o_Present1               = nullptr;
+SetFullscreenState_t     o_SetFullscreenState     = nullptr;
+ResizeBuffers_t          o_ResizeBuffers          = nullptr;
+ResizeTarget_t           o_ResizeTarget           = nullptr;
+
+template <typename T>
+void HookVtableSlot(void* iface, size_t slot, void* detour, T* orig, const char* name) {
+    if (!iface) return;
+    void** vtbl = *reinterpret_cast<void***>(iface);
+    if (!vtbl) return;
+    void* target = vtbl[slot];
+    if (!target) return;
+
+    AcquireSRWLockExclusive(&g_vtableLock);
+    bool already = !g_hookedVtables.insert(target).second;
+    ReleaseSRWLockExclusive(&g_vtableLock);
+    if (already) return;
+
+    MH_STATUS s = MH_CreateHook(target, detour, reinterpret_cast<void**>(orig));
+    if (s == MH_OK) s = MH_EnableHook(target);
+    if (s == MH_OK) {
+        Log("[DXGI] Hooked %s (0x%p)", name, target);
+    } else {
+        Log("[DXGI] Hook %s failed: %s", name, MH_StatusToString(s));
+    }
+}
+
+void ApplyVSyncOverride(UINT& syncInterval, UINT& flags) {
+    if (g_cfg.vsync == 0) {
+        syncInterval = 0;
+    } else if (g_cfg.vsync > 0) {
+        syncInterval = static_cast<UINT>(g_cfg.vsync);
+        flags &= ~DXGI_PRESENT_ALLOW_TEARING;
+    }
+}
+
+HWND GetSwapChainHwnd(IDXGISwapChain* sc) {
+    if (!sc) return nullptr;
+    DXGI_SWAP_CHAIN_DESC desc{};
+    if (SUCCEEDED(sc->GetDesc(&desc))) return desc.OutputWindow;
+    return nullptr;
+}
+
+HRESULT STDMETHODCALLTYPE Hk_Present(IDXGISwapChain* sc, UINT syncInterval, UINT flags) {
+    LogOnce("dxgi_present", "[DXGI] Present active");
+    ApplyVSyncOverride(syncInterval, flags);
+    HRESULT hr = o_Present(sc, syncInterval, flags);
+    if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
+        LimitFrameRate(GetSwapChainHwnd(sc));
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE Hk_Present1(IDXGISwapChain1* sc, UINT syncInterval, UINT flags, const DXGI_PRESENT_PARAMETERS* params) {
+    LogOnce("dxgi_present1", "[DXGI] Present1 active");
+    ApplyVSyncOverride(syncInterval, flags);
+    HRESULT hr = o_Present1(sc, syncInterval, flags, params);
+    if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
+        LimitFrameRate(GetSwapChainHwnd(sc));
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE Hk_SetFullscreenState(IDXGISwapChain* sc, BOOL fullscreen, IDXGIOutput* target) {
+    if (g_cfg.forceWindowed && fullscreen) {
+        LogOnce("dxgi_fs_block", "[DXGI] Blocked IDXGISwapChain::SetFullscreenState(TRUE)");
+        return S_OK;
+    }
+    return o_SetFullscreenState(sc, fullscreen, target);
+}
+
+HRESULT STDMETHODCALLTYPE Hk_ResizeBuffers(IDXGISwapChain* sc, UINT count, UINT width, UINT height, DXGI_FORMAT fmt, UINT flags) {
+    if (g_cfg.overrideResolution && width > 0 && height > 0) {
+        width = static_cast<UINT>(g_cfg.width);
+        height = static_cast<UINT>(g_cfg.height);
+    }
+    return o_ResizeBuffers(sc, count, width, height, fmt, flags);
+}
+
+HRESULT STDMETHODCALLTYPE Hk_ResizeTarget(IDXGISwapChain* sc, const DXGI_MODE_DESC* desc) {
+    if (g_cfg.forceWindowed && desc) {
+        DXGI_MODE_DESC copy = *desc;
+        if (g_cfg.overrideResolution) {
+            copy.Width = static_cast<UINT>(g_cfg.width);
+            copy.Height = static_cast<UINT>(g_cfg.height);
+        }
+        return o_ResizeTarget(sc, &copy);
+    }
+    return o_ResizeTarget(sc, desc);
+}
+
+void HookSwapChain(IDXGISwapChain* sc, HWND hwnd) {
+    if (!sc) return;
+    if (hwnd) RegisterGameWindow(hwnd);
+    else if (HWND w = GetSwapChainHwnd(sc)) RegisterGameWindow(w);
+
+    HookVtableSlot(sc, 8,  reinterpret_cast<void*>(&Hk_Present),            &o_Present,            "IDXGISwapChain::Present");
+    HookVtableSlot(sc, 10, reinterpret_cast<void*>(&Hk_SetFullscreenState), &o_SetFullscreenState, "IDXGISwapChain::SetFullscreenState");
+    HookVtableSlot(sc, 13, reinterpret_cast<void*>(&Hk_ResizeBuffers),      &o_ResizeBuffers,      "IDXGISwapChain::ResizeBuffers");
+    HookVtableSlot(sc, 14, reinterpret_cast<void*>(&Hk_ResizeTarget),       &o_ResizeTarget,       "IDXGISwapChain::ResizeTarget");
+
+    IDXGISwapChain1* sc1 = nullptr;
+    if (SUCCEEDED(sc->QueryInterface(__uuidof(IDXGISwapChain1), reinterpret_cast<void**>(&sc1))) && sc1) {
+        HookVtableSlot(sc1, 22, reinterpret_cast<void*>(&Hk_Present1), &o_Present1, "IDXGISwapChain1::Present1");
+        sc1->Release();
+    }
+}
+
+HRESULT STDMETHODCALLTYPE Hk_CreateSwapChain(IDXGIFactory* factory, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** outSc) {
+    DXGI_SWAP_CHAIN_DESC local{};
+    if (desc) {
+        local = *desc;
+        if (g_cfg.forceWindowed) local.Windowed = TRUE;
+        if (g_cfg.overrideResolution) {
+            local.BufferDesc.Width = static_cast<UINT>(g_cfg.width);
+            local.BufferDesc.Height = static_cast<UINT>(g_cfg.height);
+        }
+        if (local.OutputWindow) RegisterGameWindow(local.OutputWindow);
+        desc = &local;
+    }
+    HRESULT hr = o_CreateSwapChain(factory, device, desc, outSc);
+    if (SUCCEEDED(hr) && outSc && *outSc) {
+        HookSwapChain(*outSc, desc ? desc->OutputWindow : nullptr);
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE Hk_CreateSwapChainForHwnd(
+    IDXGIFactory2* factory, IUnknown* device, HWND hwnd,
+    const DXGI_SWAP_CHAIN_DESC1* desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fsDesc,
+    IDXGIOutput* restrictOutput, IDXGISwapChain1** outSc) {
+    DXGI_SWAP_CHAIN_DESC1 localDesc{};
+    if (desc) {
+        localDesc = *desc;
+        if (g_cfg.overrideResolution) {
+            localDesc.Width = static_cast<UINT>(g_cfg.width);
+            localDesc.Height = static_cast<UINT>(g_cfg.height);
+        }
+        desc = &localDesc;
+    }
+    DXGI_SWAP_CHAIN_FULLSCREEN_DESC localFs{};
+    if (g_cfg.forceWindowed) {
+        if (fsDesc) localFs = *fsDesc;
+        localFs.Windowed = TRUE;
+        fsDesc = &localFs;
+    }
+    if (hwnd) RegisterGameWindow(hwnd);
+    HRESULT hr = o_CreateSwapChainForHwnd(factory, device, hwnd, desc, fsDesc, restrictOutput, outSc);
+    if (SUCCEEDED(hr) && outSc && *outSc) {
+        HookSwapChain(*outSc, hwnd);
+    }
+    return hr;
+}
+
+void HookFactory(void* factoryPtr) {
+    if (!factoryPtr) return;
+    IUnknown* unk = static_cast<IUnknown*>(factoryPtr);
+
+    IDXGIFactory* f0 = nullptr;
+    if (SUCCEEDED(unk->QueryInterface(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&f0))) && f0) {
+        HookVtableSlot(f0, 10, reinterpret_cast<void*>(&Hk_CreateSwapChain), &o_CreateSwapChain, "IDXGIFactory::CreateSwapChain");
+        f0->Release();
+    }
+
+    IDXGIFactory2* f2 = nullptr;
+    if (SUCCEEDED(unk->QueryInterface(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(&f2))) && f2) {
+        HookVtableSlot(f2, 15, reinterpret_cast<void*>(&Hk_CreateSwapChainForHwnd), &o_CreateSwapChainForHwnd, "IDXGIFactory2::CreateSwapChainForHwnd");
+        f2->Release();
+    }
+}
+
+HRESULT WINAPI Hk_CreateDXGIFactory(REFIID riid, void** ppFactory) {
+    HRESULT hr = o_CreateDXGIFactory(riid, ppFactory);
+    if (SUCCEEDED(hr) && ppFactory && *ppFactory) HookFactory(*ppFactory);
+    return hr;
+}
+
+HRESULT WINAPI Hk_CreateDXGIFactory1(REFIID riid, void** ppFactory) {
+    HRESULT hr = o_CreateDXGIFactory1(riid, ppFactory);
+    if (SUCCEEDED(hr) && ppFactory && *ppFactory) HookFactory(*ppFactory);
+    return hr;
+}
+
+HRESULT WINAPI Hk_CreateDXGIFactory2(UINT flags, REFIID riid, void** ppFactory) {
+    HRESULT hr = o_CreateDXGIFactory2(flags, riid, ppFactory);
+    if (SUCCEEDED(hr) && ppFactory && *ppFactory) HookFactory(*ppFactory);
+    return hr;
+}
+
+HRESULT WINAPI Hk_D3D11CreateDeviceAndSwapChain(
+    IDXGIAdapter* adapter, D3D_DRIVER_TYPE driverType, HMODULE sw, UINT flags,
+    const D3D_FEATURE_LEVEL* levels, UINT numLevels, UINT sdkVersion,
+    const DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** outSc,
+    ID3D11Device** outDev, D3D_FEATURE_LEVEL* outLevel, ID3D11DeviceContext** outCtx) {
+    DXGI_SWAP_CHAIN_DESC local{};
+    if (desc) {
+        local = *desc;
+        if (g_cfg.forceWindowed) local.Windowed = TRUE;
+        if (g_cfg.overrideResolution) {
+            local.BufferDesc.Width = static_cast<UINT>(g_cfg.width);
+            local.BufferDesc.Height = static_cast<UINT>(g_cfg.height);
+        }
+        if (local.OutputWindow) RegisterGameWindow(local.OutputWindow);
+        desc = &local;
+    }
+    HRESULT hr = o_D3D11CreateDeviceAndSwapChain(adapter, driverType, sw, flags, levels, numLevels, sdkVersion, desc, outSc, outDev, outLevel, outCtx);
+    if (SUCCEEDED(hr) && outSc && *outSc) {
+        HookSwapChain(*outSc, desc ? desc->OutputWindow : nullptr);
+    }
+    return hr;
+}
+
+} // namespace
+
+bool TryInstallDxgiHooks() {
+    if (!g_cfg.hookDXGI) return false;
+    bool didAny = false;
+
+    if (!g_dxgiHooked.load() && GetModuleHandleW(L"dxgi.dll")) {
+        if (!g_dxgiHooked.exchange(true)) {
+            MH_CreateHookApi(L"dxgi.dll", "CreateDXGIFactory",  reinterpret_cast<void*>(&Hk_CreateDXGIFactory),  reinterpret_cast<void**>(&o_CreateDXGIFactory));
+            MH_CreateHookApi(L"dxgi.dll", "CreateDXGIFactory1", reinterpret_cast<void*>(&Hk_CreateDXGIFactory1), reinterpret_cast<void**>(&o_CreateDXGIFactory1));
+            MH_CreateHookApi(L"dxgi.dll", "CreateDXGIFactory2", reinterpret_cast<void*>(&Hk_CreateDXGIFactory2), reinterpret_cast<void**>(&o_CreateDXGIFactory2));
+            MH_EnableHook(MH_ALL_HOOKS);
+            Log("[DXGI] Hooked dxgi.dll factory entrypoints (DX10/DX11/DX12)");
+            didAny = true;
+        }
+    }
+
+    if (!g_d3d11Hooked.load() && GetModuleHandleW(L"d3d11.dll")) {
+        if (!g_d3d11Hooked.exchange(true)) {
+            MH_CreateHookApi(L"d3d11.dll", "D3D11CreateDeviceAndSwapChain",
+                             reinterpret_cast<void*>(&Hk_D3D11CreateDeviceAndSwapChain),
+                             reinterpret_cast<void**>(&o_D3D11CreateDeviceAndSwapChain));
+            MH_EnableHook(MH_ALL_HOOKS);
+            Log("[DXGI] Hooked d3d11.dll D3D11CreateDeviceAndSwapChain");
+            didAny = true;
+        }
+    }
+
+    return didAny;
+}
+
+}
