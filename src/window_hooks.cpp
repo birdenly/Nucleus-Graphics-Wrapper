@@ -1,4 +1,5 @@
 #include "window_hooks.hpp"
+#include "banner.hpp"
 #include "config.hpp"
 #include "log.hpp"
 #include "MinHook.h"
@@ -142,10 +143,6 @@ LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 
 void SubclassGameWindow(HWND hwnd) {
     if ((!g_cfg.blockDeactivateMessages && !g_cfg.autoHideCursor && !g_cfg.keepAspectRatio) || !hwnd || !IsWindow(hwnd)) return;
-    if (GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId()) {
-        // SetWindowLongPtrW for GWL_WNDPROC is safe across threads in the same process on Windows,
-        // but check if already subclassed first.
-    }
     AcquireSRWLockExclusive(&g_wndProcLock);
     if (g_origWndProcs.find(hwnd) != g_origWndProcs.end()) {
         ReleaseSRWLockExclusive(&g_wndProcLock);
@@ -384,6 +381,7 @@ void RegisterGameWindow(HWND hwnd) {
     }
     SubclassGameWindow(hwnd);
     ApplyWindowSettings(hwnd);
+    TriggerHookBanner(hwnd);
 }
 
 void ApplyWindowSettings(HWND hwnd) {

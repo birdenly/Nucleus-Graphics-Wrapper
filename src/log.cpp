@@ -81,15 +81,6 @@ std::string Narrow(const std::wstring& w) {
     return s;
 }
 
-std::wstring Widen(const std::string& s) {
-    if (s.empty()) return {};
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0);
-    if (n <= 0) return {};
-    std::wstring w(size_t(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), &w[0], n);
-    return w;
-}
-
 std::wstring DirOf(const std::wstring& path) {
     size_t p = path.find_last_of(L"\\/");
     return p == std::wstring::npos ? L"." : path.substr(0, p);

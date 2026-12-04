@@ -33,10 +33,6 @@ constexpr DWORD kDDSCAPS_PRIMARYSURFACE  = 0x00000200;
 
 constexpr HRESULT kDD_OK = 0;
 
-struct DDSCAPS_MIN {
-    DWORD dwCaps;
-};
-
 // Leading fields shared by DDSURFACEDESC (D3D1-6) and DDSURFACEDESC2 (D3D7)
 struct DDSURFACEDESC_HEAD {
     DWORD dwSize;

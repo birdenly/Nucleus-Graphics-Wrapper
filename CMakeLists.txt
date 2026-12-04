@@ -42,6 +42,7 @@ target_include_directories(minhook PUBLIC third_party/minhook/include)
 
 add_library(NucleusGraphicsWrapper SHARED
   src/log.cpp
+  src/banner.cpp
   src/config.cpp
   src/fps_limiter.cpp
   src/window_hooks.cpp
@@ -57,7 +58,7 @@ add_library(NucleusGraphicsWrapper SHARED
   ${D3D8TO9_SRCS}
 )
 target_include_directories(NucleusGraphicsWrapper PRIVATE src third_party/d3d8to9/source)
-target_link_libraries(NucleusGraphicsWrapper PRIVATE minhook user32 gdi32 winmm dxguid)
+target_link_libraries(NucleusGraphicsWrapper PRIVATE minhook user32 gdi32 winmm)
 target_compile_definitions(NucleusGraphicsWrapper PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE D3D8TO9NOLOG)
 set_target_properties(NucleusGraphicsWrapper PROPERTIES PREFIX "" SUFFIX ".asi")
 

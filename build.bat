@@ -40,6 +40,7 @@ cl /nologo /LD /O2 /MT /EHsc /std:c++17 /utf-8 /W4 /DNDEBUG ^
    /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DUNICODE /D_UNICODE /DD3D8TO9NOLOG ^
    /I"%ROOT%src" /I"%MH%\include" /I"%D8%" /Fo"%OBJ%\\" ^
    "%ROOT%src\log.cpp" ^
+   "%ROOT%src\banner.cpp" ^
    "%ROOT%src\config.cpp" ^
    "%ROOT%src\fps_limiter.cpp" ^
    "%ROOT%src\window_hooks.cpp" ^
@@ -55,6 +56,6 @@ cl /nologo /LD /O2 /MT /EHsc /std:c++17 /utf-8 /W4 /DNDEBUG ^
    %D8SRCS% ^
    "%MH%\src\hook.c" "%MH%\src\buffer.c" "%MH%\src\trampoline.c" "%HDE%" ^
    /Fe"%OUT%\NucleusGraphicsWrapper.asi" ^
-   /link /DLL user32.lib gdi32.lib winmm.lib dxguid.lib || exit /b 1
+   /link /DLL user32.lib gdi32.lib winmm.lib || exit /b 1
 endlocal
 exit /b 0
