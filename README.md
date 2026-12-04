@@ -4,7 +4,7 @@
 
 Inspired by techniques from [Special K](https://github.com/SpecialKO/SpecialK), [ThirteenAG Widescreen Fixes](https://github.com/ThirteenAG/), [dxwrapper](https://github.com/elishacloud/dxwrapper), and [d3d8to9](https://github.com/crosire/d3d8to9).
 
-If you want to give a thanks: https://ko-fi.com/birden
+If you want to give a thanks: https://ko-fi.com/birden. No perks or help will be given to this, Ko-fi is actually for different non-AI projects I do.
 
 ---
 
