@@ -1,8 +1,8 @@
 # Nucleus-Graphics-Wrapper
 
-**Nucleus-Graphics-Wrapper** is a lightweight, unified native C++ ASI helper plugin for [Nucleus Co-op](https://github.com/SplitScreen-Me/splitscreenme-nucleus) that combines cross-API windowing, borderless, resolution override, focus spoofing, cursor unconfining, VSync control, and low-jitter FPS limiting into a single `.ini`-configured plugin.
+**Nucleus-Graphics-Wrapper** is an ASI plugin for [Nucleus Co-op](https://github.com/SplitScreen-Me/splitscreenme-nucleus) or standalone that combines cross-API solutions for games, helping fix or add features that the game natively doesn't support.
 
-Inspired by techniques from [Special K](https://github.com/SpecialKO/SpecialK), [ThirteenAG Widescreen Fixes](https://github.com/ThirteenAG/), [dxwrapper](https://github.com/elishacloud/dxwrapper), and [d3d8to9](https://github.com/crosire/d3d8to9).
+Inspired by techniques from [Special K](https://github.com/SpecialKO/SpecialK), [ThirteenAG Wrappers](https://github.com/ThirteenAG/), [dxwrapper](https://github.com/elishacloud/dxwrapper), and [d3d8to9](https://github.com/crosire/d3d8to9).
 
 If you want to give a thanks: https://ko-fi.com/birden. No perks or help will be given to this, Ko-fi is actually for different non-AI projects I do.
 
@@ -33,7 +33,6 @@ If you want to give a thanks: https://ko-fi.com/birden. No perks or help will be
 3. Place `NucleusGraphicsWrapper.asi` and `NucleusGraphics.ini` alongside the game's main `.exe`.
 4. Install [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader):
    - Place the ASI Loader DLL in the same folder, renamed to a DLL loaded by the game (e.g. `dinput8.dll`, `dsound.dll`, `winmm.dll`).
-   - Avoid `winhttp.dll` (BepInEx/Doorstop) or `version.dll` (MelonLoader) if using those mod loaders.
 
 ---
 
