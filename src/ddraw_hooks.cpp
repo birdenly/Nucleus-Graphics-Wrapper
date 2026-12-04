@@ -1,5 +1,4 @@
 #include "ddraw_hooks.hpp"
-#include "ddraw_to9.hpp"
 #include "config.hpp"
 #include "fps_limiter.hpp"
 #include "log.hpp"
@@ -192,18 +191,12 @@ void HookDDrawObject(void* dd, bool isDDraw7) {
 }
 
 HRESULT WINAPI Hk_DirectDrawCreate(GUID* guid, void** outDD, IUnknown* unkOuter) {
-    if (g_cfg.ddrawTo9) {
-        return CreateNativeDDrawTo9(outDD, false);
-    }
     HRESULT hr = o_DirectDrawCreate(guid, outDD, unkOuter);
     if (SUCCEEDED(hr) && outDD && *outDD) HookDDrawObject(*outDD, false);
     return hr;
 }
 
 HRESULT WINAPI Hk_DirectDrawCreateEx(GUID* guid, void** outDD, REFIID iid, IUnknown* unkOuter) {
-    if (g_cfg.ddrawTo9) {
-        return CreateNativeDDrawTo9(outDD, true);
-    }
     HRESULT hr = o_DirectDrawCreateEx(guid, outDD, iid, unkOuter);
     if (SUCCEEDED(hr) && outDD && *outDD) HookDDrawObject(*outDD, true);
     return hr;

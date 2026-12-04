@@ -8,7 +8,9 @@ void* CreateBuiltInD3D8To9(UINT) { return nullptr; }
 }
 #else
 
+#ifndef D3D8TO9NOLOG
 #define D3D8TO9NOLOG
+#endif
 #include "d3dx9.hpp"
 #include "d3d8to9.hpp"
 

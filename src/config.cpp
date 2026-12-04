@@ -78,7 +78,6 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.hookD3D8   = ReadBool(p, L"Graphics", L"HookD3D8", true);
     g_cfg.d3d8to9    = ReadBool(p, L"Graphics", L"D3D8to9", false);
     g_cfg.hookDDraw  = ReadBool(p, L"Graphics", L"HookDDraw", true);
-    g_cfg.ddrawTo9   = ReadBool(p, L"Graphics", L"DDrawTo9", false);
     g_cfg.hookOpenGL = ReadBool(p, L"Graphics", L"HookOpenGL", true);
 
     // [Input.XInput]

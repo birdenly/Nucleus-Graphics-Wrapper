@@ -38,9 +38,8 @@ struct Config {
     bool hookDXGI               = true;  // DX10 / DX11 / DX12
     bool hookD3D9               = true;  // DX9 / DX9Ex
     bool hookD3D8               = true;  // DX8 (x86)
-    bool d3d8to9                = false; // Delegate Direct3DCreate8 to d3d8to9.dll (x86)
+    bool d3d8to9                = false; // Built-in crosire/d3d8to9 translation (x86)
     bool hookDDraw              = true;  // DirectDraw / D3D6 / D3D7 (x86)
-    bool ddrawTo9               = false; // Native DirectDraw -> D3D9 translation (x86)
     bool hookOpenGL             = true;  // OpenGL
 
     // [Input.XInput]

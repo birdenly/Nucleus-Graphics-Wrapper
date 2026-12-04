@@ -48,7 +48,6 @@ cl /nologo /LD /O2 /MT /EHsc /std:c++17 /utf-8 /W4 /DNDEBUG ^
    "%ROOT%src\d3d8_hooks.cpp" ^
    "%ROOT%src\d3d8_to9_bridge.cpp" ^
    "%ROOT%src\ddraw_hooks.cpp" ^
-   "%ROOT%src\ddraw_to9.cpp" ^
    "%ROOT%src\dinput_hooks.cpp" ^
    "%ROOT%src\opengl_hooks.cpp" ^
    "%ROOT%src\xinput_hooks.cpp" ^

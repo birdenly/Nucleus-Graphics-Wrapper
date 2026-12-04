@@ -14,7 +14,7 @@ If you want to give a thanks: https://ko-fi.com/birden
   - **DXGI (DX10 / DX11 / DX12):** Hooks `CreateSwapChain`, `CreateSwapChainForHwnd`, `D3D11CreateDeviceAndSwapChain`, `Present`, `Present1`, `SetFullscreenState`, `ResizeBuffers`, `ResizeTarget`, and `IDXGIOutput::GetDisplayModeList` (injects/filters custom split-screen resolutions).
   - **Direct3D 9 / 9Ex:** Hooks `Direct3DCreate9(Ex)`, `CreateDevice(Ex)`, `Present(Ex)`, and `Reset(Ex)`.
   - **Direct3D 8 (x86) + Built-in `crosire/d3d8to9`:** Hooks `Direct3DCreate8`, `CreateDevice`, `Present`, and `Reset` natively, or translates Direct3D 8 directly to Direct3D 9 (`D3D8to9=1`) using the embedded `crosire/d3d8to9` source (zero external DLLs).
-  - **DirectDraw / Direct3D 6 & 7 (x86) + Built-in Native `DDrawTo9`:** Hooks `DirectDrawCreate(Ex)`, `SetCooperativeLevel` (windowed `DDSCL_NORMAL`), `SetDisplayMode`, `CreateSurface`, and primary surface `Flip`/`Blt`, or translates DirectDraw surfaces (8/16/24/32-bit, palettes, clippers, GDI DC, blits, flips) natively to Direct3D 9 (`DDrawTo9=1`) with zero external DLLs.
+  - **DirectDraw / Direct3D 6 & 7 (x86):** Hooks `DirectDrawCreate(Ex)`, `SetCooperativeLevel` (windowed `DDSCL_NORMAL`), `SetDisplayMode`, `CreateSurface`, and primary surface `Flip`/`Blt` for FPS limiting (also works seamlessly on top of `dxwrapper` / `dgVoodoo 2` via our D3D9/DXGI hooks).
   - **OpenGL:** Hooks `wglSwapBuffers` and `wglSwapIntervalEXT`.
 - **Win32 Window & Display Control:** Forces windowed + borderless style, blocks exclusive fullscreen (`ChangeDisplaySettings*` `CDS_FULLSCREEN`), locks window size/position/style, and optionally spoofs `GetSystemMetrics` screen dimensions for split-screen resolutions.
 - **Background Focus, Anti Mouse-Hijack & Cursor Control:** Spoofs `GetForegroundWindow` / `GetActiveWindow` / `GetFocus`, blocks window deactivation messages (`WM_ACTIVATE`, `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_KILLFOCUS`) via `WndProc` subclassing, unconfines `ClipCursor`, prevents old games from hijacking the mouse or blocking Alt+Tab (`PreventMouseHijack=1`: forces DirectInput `DISCL_NONEXCLUSIVE` and blocks `SetCursorPos`/`SetCapture` when unfocused), hides duplicate cursors (`HideCursor`), or auto-hides the cursor after inactivity (`AutoHideCursor`).
@@ -72,7 +72,6 @@ HookD3D9=1
 HookD3D8=1
 D3D8to9=0
 HookDDraw=1
-DDrawTo9=0
 HookOpenGL=1
 
 [Input.XInput]
@@ -103,7 +102,6 @@ EnableLog=1
 | `Focus.PreventMouseHijack` | Forces DirectInput `DISCL_NONEXCLUSIVE` (fixes broken Alt+Tab in legacy games) and blocks `SetCursorPos`/`SetCapture` when unfocused. |
 | `Misc.AutoHideCursor` | Automatically hides the Windows cursor after 3s of mouse inactivity and shows it again on mouse movement. |
 | `Graphics.D3D8to9` | On x86 DX8 games, translates Direct3D 8 to Direct3D 9 using built-in `crosire/d3d8to9` (no external DLL needed). |
-| `Graphics.DDrawTo9` | On x86 DirectDraw games, enables the built-in native DirectDraw → Direct3D 9 translator (8/16/24/32-bit surfaces, palettes, blits, flips, no external DLLs). |
 | `Input.XInput.Enable` | Enables XInput controller slot filtering for this instance (`0` = off, `1` = on). |
 | `Input.XInput.Rehook` | Periodically re-applies XInput hooks in case another wrapper or SDK overwrites them. |
 | `Input.XInput.AllowedSlots` | Comma-separated controller slots (`0`–`3`) allowed to reach this instance (all others report disconnected). |
