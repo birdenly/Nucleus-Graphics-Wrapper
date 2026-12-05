@@ -51,6 +51,7 @@ void LoadConfig(const std::wstring& iniPath) {
     g_cfg.spoofDisplayResolution = ReadBool(p, L"Window", L"SpoofDisplayResolution", false);
     g_cfg.keepAspectRatio        = ReadBool(p, L"Window", L"KeepAspectRatio", false);
     g_cfg.aspectRatio            = ReadDouble(p, L"Window", L"AspectRatio", 0.0);
+    g_cfg.forceDpiAware          = ReadBool(p, L"Window", L"ForceDpiAware", false);
     if (g_cfg.aspectRatio < 0.0) g_cfg.aspectRatio = 0.0;
 
     if (!g_cfg.hasResolutionOverride()) {

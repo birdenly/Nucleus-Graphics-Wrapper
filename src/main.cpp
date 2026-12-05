@@ -39,6 +39,7 @@ bool IsIgnoredHelperProcess() {
 }
 
 DWORD WINAPI WatcherThread(void*) {
+    ApplyProcessDpiAwareness();
     // Poll for dynamically loaded graphics APIs as the game initializes.
     while (!g_shutdown.load(std::memory_order_acquire)) {
         if (TryInstallDxgiHooks())   g_status.fetch_or(DxgiReady);

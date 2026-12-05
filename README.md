@@ -50,6 +50,7 @@ AlwaysOnTop=0
 SpoofDisplayResolution=0
 KeepAspectRatio=0
 AspectRatio=0
+ForceDpiAware=0
 
 [FrameRate]
 FPSLimit=0
@@ -90,9 +91,10 @@ EnableLog=1
 | `Window.Width` / `Height` | Overrides window, swapchain, and DXGI mode-list resolution when both are `> 0` (`0` = disabled). |
 | `Window.PosX` / `PosY` | Forces window position when either is non-zero (`0, 0` = disabled). |
 | `Window.AlwaysOnTop` | Keeps the game window topmost. |
-| `Window.SpoofDisplayResolution` | Spoofs `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` and filters larger DXGI display modes above `Width` × `Height`. |
+| `Window.SpoofDisplayResolution` | Spoofs desktop/monitor resolution queries (`GetSystemMetrics`, `GetMonitorInfo`, `EnumDisplaySettings`, `IDXGIOutput::GetDesc`, `IDirect3D9::GetAdapterDisplayMode`) and filters DXGI display modes above `Width` × `Height`. |
 | `Window.KeepAspectRatio` | Prevents stretched rendering by keeping the aspect ratio with black bars (letterbox/pillarbox) via D3D8/D3D9 `Present` dest rect and DXGI `ASPECT_RATIO_STRETCH`. |
 | `Window.AspectRatio` | Target decimal aspect ratio when `KeepAspectRatio=1` (`0` = auto from game backbuffer, or decimal e.g. `1.777`, `1.333`). |
+| `Window.ForceDpiAware` | Enables Per-Monitor DPI Awareness v2 (`0` = off, `1` = on; useful for older games on 125%/150% Windows scaling). |
 | `FrameRate.FPSLimit` | Target FPS (`0` = unlimited). |
 | `FrameRate.BackgroundFPSLimit` | Optional FPS limit when unfocused (`0` = same as `FPSLimit`, `-1` = unlimited). |
 | `FrameRate.VSync` | `-1` = game default, `0` = force off, `1` = force on. |

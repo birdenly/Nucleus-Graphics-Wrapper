@@ -40,6 +40,14 @@ using ClipCursor_t             = BOOL (WINAPI*)(const RECT*);
 using ShowCursor_t             = int (WINAPI*)(BOOL);
 using SetCursorPos_t           = BOOL (WINAPI*)(int, int);
 using SetCapture_t             = HWND (WINAPI*)(HWND);
+using GetClientRect_t          = BOOL (WINAPI*)(HWND, LPRECT);
+using GetWindowRect_t          = BOOL (WINAPI*)(HWND, LPRECT);
+using GetMonitorInfoA_t        = BOOL (WINAPI*)(HMONITOR, LPMONITORINFO);
+using GetMonitorInfoW_t        = BOOL (WINAPI*)(HMONITOR, LPMONITORINFO);
+using EnumDisplaySettingsA_t   = BOOL (WINAPI*)(LPCSTR, DWORD, DEVMODEA*);
+using EnumDisplaySettingsW_t   = BOOL (WINAPI*)(LPCWSTR, DWORD, DEVMODEW*);
+using EnumDisplaySettingsExA_t = BOOL (WINAPI*)(LPCSTR, DWORD, DEVMODEA*, DWORD);
+using EnumDisplaySettingsExW_t = BOOL (WINAPI*)(LPCWSTR, DWORD, DEVMODEW*, DWORD);
 
 CreateWindowExA_t          o_CreateWindowExA          = nullptr;
 CreateWindowExW_t          o_CreateWindowExW          = nullptr;
@@ -63,6 +71,40 @@ ClipCursor_t               o_ClipCursor               = nullptr;
 ShowCursor_t               o_ShowCursor               = nullptr;
 SetCursorPos_t             o_SetCursorPos             = nullptr;
 SetCapture_t               o_SetCapture               = nullptr;
+GetClientRect_t            o_GetClientRect            = nullptr;
+GetWindowRect_t            o_GetWindowRect            = nullptr;
+GetMonitorInfoA_t          o_GetMonitorInfoA          = nullptr;
+GetMonitorInfoW_t          o_GetMonitorInfoW          = nullptr;
+EnumDisplaySettingsA_t     o_EnumDisplaySettingsA     = nullptr;
+EnumDisplaySettingsW_t     o_EnumDisplaySettingsW     = nullptr;
+EnumDisplaySettingsExA_t   o_EnumDisplaySettingsExA   = nullptr;
+EnumDisplaySettingsExW_t   o_EnumDisplaySettingsExW   = nullptr;
+
+std::atomic<bool> g_postedInitialSizeSync{false};
+
+bool IsIgnoredClassA(LPCSTR cls) {
+    if (!cls || (reinterpret_cast<uintptr_t>(cls) <= 0xFFFF)) return false;
+    return _stricmp(cls, "IME") == 0 ||
+           _stricmp(cls, "MSCTFIME UI") == 0 ||
+           _stricmp(cls, "OleMainThreadWndClass") == 0 ||
+           _stricmp(cls, "CicMarshalWndClass") == 0 ||
+           _stricmp(cls, "Dummy") == 0;
+}
+
+bool IsIgnoredClassW(LPCWSTR cls) {
+    if (!cls || (reinterpret_cast<uintptr_t>(cls) <= 0xFFFF)) return false;
+    return _wcsicmp(cls, L"IME") == 0 ||
+           _wcsicmp(cls, L"MSCTFIME UI") == 0 ||
+           _wcsicmp(cls, L"OleMainThreadWndClass") == 0 ||
+           _wcsicmp(cls, L"CicMarshalWndClass") == 0 ||
+           _wcsicmp(cls, L"Dummy") == 0;
+}
+
+bool IsCandidateTopWindow(DWORD style, DWORD exStyle, HWND parent, int w, int h, bool allowDefaultSize) {
+    if (parent || (style & WS_CHILD) || (exStyle & WS_EX_TOOLWINDOW)) return false;
+    if (allowDefaultSize && (w == CW_USEDEFAULT || h == CW_USEDEFAULT)) return true;
+    return w >= 320 && h >= 200;
+}
 
 constexpr LONG_PTR kBorderMask = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_DLGFRAME;
 
@@ -160,7 +202,9 @@ void SubclassGameWindow(HWND hwnd) {
 
 HWND WINAPI Hk_CreateWindowExA(DWORD exStyle, LPCSTR cls, LPCSTR title, DWORD style,
                                int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE inst, LPVOID param) {
-    if (!parent && !(style & WS_CHILD) && w >= 320 && h >= 200) {
+    const bool noGameWndYet = !g_gameWnd.load(std::memory_order_acquire);
+    const bool candidate = !IsIgnoredClassA(cls) && IsCandidateTopWindow(style, exStyle, parent, w, h, noGameWndYet);
+    if (candidate) {
         if (g_cfg.borderless) {
             style = static_cast<DWORD>(SanitizeBorderlessStyle(style));
             exStyle = static_cast<DWORD>(SanitizeBorderlessExStyle(exStyle));
@@ -169,7 +213,7 @@ HWND WINAPI Hk_CreateWindowExA(DWORD exStyle, LPCSTR cls, LPCSTR title, DWORD st
         if (g_cfg.hasPositionOverride())   { x = g_cfg.posX;  y = g_cfg.posY; }
     }
     HWND hwnd = o_CreateWindowExA(exStyle, cls, title, style, x, y, w, h, parent, menu, inst, param);
-    if (hwnd && !parent && !(style & WS_CHILD) && w >= 320 && h >= 200 && !g_gameWnd.load()) {
+    if (hwnd && candidate && !g_gameWnd.load(std::memory_order_acquire)) {
         RegisterGameWindow(hwnd);
     }
     return hwnd;
@@ -177,7 +221,9 @@ HWND WINAPI Hk_CreateWindowExA(DWORD exStyle, LPCSTR cls, LPCSTR title, DWORD st
 
 HWND WINAPI Hk_CreateWindowExW(DWORD exStyle, LPCWSTR cls, LPCWSTR title, DWORD style,
                                int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE inst, LPVOID param) {
-    if (!parent && !(style & WS_CHILD) && w >= 320 && h >= 200) {
+    const bool noGameWndYet = !g_gameWnd.load(std::memory_order_acquire);
+    const bool candidate = !IsIgnoredClassW(cls) && IsCandidateTopWindow(style, exStyle, parent, w, h, noGameWndYet);
+    if (candidate) {
         if (g_cfg.borderless) {
             style = static_cast<DWORD>(SanitizeBorderlessStyle(style));
             exStyle = static_cast<DWORD>(SanitizeBorderlessExStyle(exStyle));
@@ -186,7 +232,7 @@ HWND WINAPI Hk_CreateWindowExW(DWORD exStyle, LPCWSTR cls, LPCWSTR title, DWORD 
         if (g_cfg.hasPositionOverride())   { x = g_cfg.posX;  y = g_cfg.posY; }
     }
     HWND hwnd = o_CreateWindowExW(exStyle, cls, title, style, x, y, w, h, parent, menu, inst, param);
-    if (hwnd && !parent && !(style & WS_CHILD) && w >= 320 && h >= 200 && !g_gameWnd.load()) {
+    if (hwnd && candidate && !g_gameWnd.load(std::memory_order_acquire)) {
         RegisterGameWindow(hwnd);
     }
     return hwnd;
@@ -227,6 +273,15 @@ LONG_PTR WINAPI Hk_SetWindowLongPtrW(HWND hwnd, int idx, LONG_PTR val) {
 #endif
 
 BOOL WINAPI Hk_SetWindowPos(HWND hwnd, HWND after, int x, int y, int cx, int cy, UINT flags) {
+    if (!g_inInternalWindowOp && hwnd && !g_gameWnd.load() && !(flags & SWP_NOSIZE) && cx >= 320 && cy >= 200) {
+        DWORD style = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
+        DWORD exStyle = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+        wchar_t cls[64]{};
+        GetClassNameW(hwnd, cls, 64);
+        if (!IsIgnoredClassW(cls) && IsCandidateTopWindow(style, exStyle, GetParent(hwnd), cx, cy, false)) {
+            RegisterGameWindow(hwnd);
+        }
+    }
     if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (g_cfg.hasResolutionOverride() && !(flags & SWP_NOSIZE)) {
             cx = g_cfg.width;
@@ -245,6 +300,15 @@ BOOL WINAPI Hk_SetWindowPos(HWND hwnd, HWND after, int x, int y, int cx, int cy,
 }
 
 BOOL WINAPI Hk_MoveWindow(HWND hwnd, int x, int y, int w, int h, BOOL repaint) {
+    if (!g_inInternalWindowOp && hwnd && !g_gameWnd.load() && w >= 320 && h >= 200) {
+        DWORD style = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
+        DWORD exStyle = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+        wchar_t cls[64]{};
+        GetClassNameW(hwnd, cls, 64);
+        if (!IsIgnoredClassW(cls) && IsCandidateTopWindow(style, exStyle, GetParent(hwnd), w, h, false)) {
+            RegisterGameWindow(hwnd);
+        }
+    }
     if (!g_inInternalWindowOp && IsTargetWindow(hwnd)) {
         if (g_cfg.hasResolutionOverride()) { w = g_cfg.width; h = g_cfg.height; }
         if (g_cfg.hasPositionOverride())   { x = g_cfg.posX;  y = g_cfg.posY; }
@@ -285,11 +349,98 @@ LONG WINAPI Hk_ChangeDisplaySettingsExW(LPCWSTR dev, DEVMODEW* dm, HWND hwnd, DW
 }
 
 int WINAPI Hk_GetSystemMetrics(int index) {
-    if (g_cfg.spoofDisplayResolution) {
-        if (index == SM_CXSCREEN) return g_cfg.width;
-        if (index == SM_CYSCREEN) return g_cfg.height;
+    if (g_cfg.spoofDisplayResolution && g_cfg.hasResolutionOverride()) {
+        if (index == SM_CXSCREEN || index == SM_CXFULLSCREEN || index == SM_CXVIRTUALSCREEN) return g_cfg.width;
+        if (index == SM_CYSCREEN || index == SM_CYFULLSCREEN || index == SM_CYVIRTUALSCREEN) return g_cfg.height;
     }
     return o_GetSystemMetrics(index);
+}
+
+BOOL WINAPI Hk_GetClientRect(HWND hwnd, LPRECT lpRect) {
+    BOOL ok = o_GetClientRect(hwnd, lpRect);
+    if (ok && lpRect && !g_inInternalWindowOp && IsTargetWindow(hwnd) && g_cfg.hasResolutionOverride() && g_cfg.borderless) {
+        lpRect->left   = 0;
+        lpRect->top    = 0;
+        lpRect->right  = g_cfg.width;
+        lpRect->bottom = g_cfg.height;
+    }
+    return ok;
+}
+
+BOOL WINAPI Hk_GetWindowRect(HWND hwnd, LPRECT lpRect) {
+    BOOL ok = o_GetWindowRect(hwnd, lpRect);
+    if (ok && lpRect && !g_inInternalWindowOp && IsTargetWindow(hwnd) && g_cfg.hasResolutionOverride() && g_cfg.borderless) {
+        int left = g_cfg.hasPositionOverride() ? g_cfg.posX : lpRect->left;
+        int top  = g_cfg.hasPositionOverride() ? g_cfg.posY : lpRect->top;
+        lpRect->left   = left;
+        lpRect->top    = top;
+        lpRect->right  = left + g_cfg.width;
+        lpRect->bottom = top  + g_cfg.height;
+    }
+    return ok;
+}
+
+void SpoofMonitorInfo(LPMONITORINFO lpmi) {
+    if (!lpmi || !g_cfg.spoofDisplayResolution || !g_cfg.hasResolutionOverride()) return;
+    int left = g_cfg.hasPositionOverride() ? g_cfg.posX : lpmi->rcMonitor.left;
+    int top  = g_cfg.hasPositionOverride() ? g_cfg.posY : lpmi->rcMonitor.top;
+    lpmi->rcMonitor = { left, top, left + g_cfg.width, top + g_cfg.height };
+    lpmi->rcWork    = { left, top, left + g_cfg.width, top + g_cfg.height };
+    LogOnce("spoof_moninfo", "[Window] Spoofed GetMonitorInfo desktop rect to %dx%d", g_cfg.width, g_cfg.height);
+}
+
+BOOL WINAPI Hk_GetMonitorInfoA(HMONITOR hMon, LPMONITORINFO lpmi) {
+    BOOL ok = o_GetMonitorInfoA(hMon, lpmi);
+    if (ok) SpoofMonitorInfo(lpmi);
+    return ok;
+}
+
+BOOL WINAPI Hk_GetMonitorInfoW(HMONITOR hMon, LPMONITORINFO lpmi) {
+    BOOL ok = o_GetMonitorInfoW(hMon, lpmi);
+    if (ok) SpoofMonitorInfo(lpmi);
+    return ok;
+}
+
+BOOL WINAPI Hk_EnumDisplaySettingsA(LPCSTR dev, DWORD modeNum, DEVMODEA* dm) {
+    BOOL ok = o_EnumDisplaySettingsA(dev, modeNum, dm);
+    if (ok && dm && g_cfg.spoofDisplayResolution && g_cfg.hasResolutionOverride() &&
+        (modeNum == ENUM_CURRENT_SETTINGS || modeNum == ENUM_REGISTRY_SETTINGS)) {
+        dm->dmPelsWidth  = static_cast<DWORD>(g_cfg.width);
+        dm->dmPelsHeight = static_cast<DWORD>(g_cfg.height);
+        LogOnce("spoof_enumdisp_a", "[Window] Spoofed EnumDisplaySettingsA current mode to %dx%d", g_cfg.width, g_cfg.height);
+    }
+    return ok;
+}
+
+BOOL WINAPI Hk_EnumDisplaySettingsW(LPCWSTR dev, DWORD modeNum, DEVMODEW* dm) {
+    BOOL ok = o_EnumDisplaySettingsW(dev, modeNum, dm);
+    if (ok && dm && g_cfg.spoofDisplayResolution && g_cfg.hasResolutionOverride() &&
+        (modeNum == ENUM_CURRENT_SETTINGS || modeNum == ENUM_REGISTRY_SETTINGS)) {
+        dm->dmPelsWidth  = static_cast<DWORD>(g_cfg.width);
+        dm->dmPelsHeight = static_cast<DWORD>(g_cfg.height);
+        LogOnce("spoof_enumdisp_w", "[Window] Spoofed EnumDisplaySettingsW current mode to %dx%d", g_cfg.width, g_cfg.height);
+    }
+    return ok;
+}
+
+BOOL WINAPI Hk_EnumDisplaySettingsExA(LPCSTR dev, DWORD modeNum, DEVMODEA* dm, DWORD flags) {
+    BOOL ok = o_EnumDisplaySettingsExA(dev, modeNum, dm, flags);
+    if (ok && dm && g_cfg.spoofDisplayResolution && g_cfg.hasResolutionOverride() &&
+        (modeNum == ENUM_CURRENT_SETTINGS || modeNum == ENUM_REGISTRY_SETTINGS)) {
+        dm->dmPelsWidth  = static_cast<DWORD>(g_cfg.width);
+        dm->dmPelsHeight = static_cast<DWORD>(g_cfg.height);
+    }
+    return ok;
+}
+
+BOOL WINAPI Hk_EnumDisplaySettingsExW(LPCWSTR dev, DWORD modeNum, DEVMODEW* dm, DWORD flags) {
+    BOOL ok = o_EnumDisplaySettingsExW(dev, modeNum, dm, flags);
+    if (ok && dm && g_cfg.spoofDisplayResolution && g_cfg.hasResolutionOverride() &&
+        (modeNum == ENUM_CURRENT_SETTINGS || modeNum == ENUM_REGISTRY_SETTINGS)) {
+        dm->dmPelsWidth  = static_cast<DWORD>(g_cfg.width);
+        dm->dmPelsHeight = static_cast<DWORD>(g_cfg.height);
+    }
+    return ok;
 }
 
 HWND WINAPI Hk_GetForegroundWindow() {
@@ -388,7 +539,9 @@ void ApplyWindowSettings(HWND hwnd) {
     if (!hwnd || !IsWindow(hwnd)) return;
     g_inInternalWindowOp = true;
 
-    if (g_cfg.borderless) {
+    const bool crossThread = GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId();
+
+    if (g_cfg.borderless && !crossThread) {
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
         LONG_PTR newStyle = SanitizeBorderlessStyle(style);
         if (newStyle != style) SetWindowLongPtrW(hwnd, GWL_STYLE, newStyle);
@@ -399,6 +552,7 @@ void ApplyWindowSettings(HWND hwnd) {
     }
 
     UINT flags = SWP_FRAMECHANGED | SWP_NOACTIVATE;
+    if (crossThread) flags |= SWP_ASYNCWINDOWPOS;
     int x = 0, y = 0, w = 0, h = 0;
     if (g_cfg.hasPositionOverride()) { x = g_cfg.posX; y = g_cfg.posY; }
     else flags |= SWP_NOMOVE;
@@ -415,6 +569,17 @@ void ApplyWindowSettings(HWND hwnd) {
     if (g_cfg.unconfineCursor && o_ClipCursor) o_ClipCursor(nullptr);
 
     g_inInternalWindowOp = false;
+}
+
+void NotifyInternalSizeSync(HWND hwnd) {
+    if (!g_cfg.hasResolutionOverride()) return;
+    HWND target = hwnd ? hwnd : g_gameWnd.load(std::memory_order_acquire);
+    if (!target || !IsWindow(target)) return;
+    if (g_postedInitialSizeSync.exchange(true, std::memory_order_acq_rel)) return;
+
+    ApplyWindowSettings(target);
+    PostMessageW(target, WM_SIZE, SIZE_RESTORED, MAKELPARAM(g_cfg.width, g_cfg.height));
+    Log("[Window] Posted initial WM_SIZE(%dx%d) to sync internal render targets", g_cfg.width, g_cfg.height);
 }
 
 bool ComputeAspectRect(int containerW, int containerH, double targetAspect, RECT& outRect) {
@@ -452,6 +617,21 @@ void TickAutoHideCursor() {
     }
 }
 
+void ApplyProcessDpiAwareness() {
+    if (!g_cfg.forceDpiAware) return;
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (!user32) return;
+    using SetProcessDpiAwarenessContext_t = BOOL (WINAPI*)(HANDLE);
+    auto fnDpiCtx = reinterpret_cast<SetProcessDpiAwarenessContext_t>(
+        GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+    if (!fnDpiCtx || !fnDpiCtx(reinterpret_cast<HANDLE>(static_cast<LONG_PTR>(-4)))) { // PER_MONITOR_AWARE_V2
+        using SetProcessDPIAware_t = BOOL (WINAPI*)();
+        auto fnDpi = reinterpret_cast<SetProcessDPIAware_t>(GetProcAddress(user32, "SetProcessDPIAware"));
+        if (fnDpi) fnDpi();
+    }
+    LogOnce("dpi_aware", "[Window] Enabled Per-Monitor DPI Awareness (ForceDpiAware=1)");
+}
+
 void InstallWindowHooks() {
     LoadLibraryW(L"user32.dll");
 
@@ -477,6 +657,14 @@ void InstallWindowHooks() {
     HookUser32("ShowCursor",               reinterpret_cast<void*>(&Hk_ShowCursor),               &o_ShowCursor);
     HookUser32("SetCursorPos",             reinterpret_cast<void*>(&Hk_SetCursorPos),             &o_SetCursorPos);
     HookUser32("SetCapture",               reinterpret_cast<void*>(&Hk_SetCapture),               &o_SetCapture);
+    HookUser32("GetClientRect",            reinterpret_cast<void*>(&Hk_GetClientRect),            &o_GetClientRect);
+    HookUser32("GetWindowRect",            reinterpret_cast<void*>(&Hk_GetWindowRect),            &o_GetWindowRect);
+    HookUser32("GetMonitorInfoA",          reinterpret_cast<void*>(&Hk_GetMonitorInfoA),          &o_GetMonitorInfoA);
+    HookUser32("GetMonitorInfoW",          reinterpret_cast<void*>(&Hk_GetMonitorInfoW),          &o_GetMonitorInfoW);
+    HookUser32("EnumDisplaySettingsA",     reinterpret_cast<void*>(&Hk_EnumDisplaySettingsA),     &o_EnumDisplaySettingsA);
+    HookUser32("EnumDisplaySettingsW",     reinterpret_cast<void*>(&Hk_EnumDisplaySettingsW),     &o_EnumDisplaySettingsW);
+    HookUser32("EnumDisplaySettingsExA",   reinterpret_cast<void*>(&Hk_EnumDisplaySettingsExA),   &o_EnumDisplaySettingsExA);
+    HookUser32("EnumDisplaySettingsExW",   reinterpret_cast<void*>(&Hk_EnumDisplaySettingsExW),   &o_EnumDisplaySettingsExW);
 
     Log("[Window] Win32 Window, Display, Focus, and Cursor hooks installed");
 }

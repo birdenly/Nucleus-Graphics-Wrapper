@@ -34,6 +34,7 @@ using Present1_t               = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain1*, 
 using SetFullscreenState_t     = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, BOOL, IDXGIOutput*);
 using ResizeBuffers_t          = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
 using ResizeTarget_t           = HRESULT (STDMETHODCALLTYPE*)(IDXGISwapChain*, const DXGI_MODE_DESC*);
+using GetOutputDesc_t          = HRESULT (STDMETHODCALLTYPE*)(IDXGIOutput*, DXGI_OUTPUT_DESC*);
 using GetDisplayModeList_t     = HRESULT (STDMETHODCALLTYPE*)(IDXGIOutput*, DXGI_FORMAT, UINT, UINT*, DXGI_MODE_DESC*);
 
 CreateDXGIFactory_t             o_CreateDXGIFactory             = nullptr;
@@ -48,6 +49,7 @@ Present1_t               o_Present1               = nullptr;
 SetFullscreenState_t     o_SetFullscreenState     = nullptr;
 ResizeBuffers_t          o_ResizeBuffers          = nullptr;
 ResizeTarget_t           o_ResizeTarget           = nullptr;
+GetOutputDesc_t          o_GetOutputDesc          = nullptr;
 GetDisplayModeList_t     o_GetDisplayModeList     = nullptr;
 
 template <typename T>
@@ -93,7 +95,9 @@ HRESULT STDMETHODCALLTYPE Hk_Present(IDXGISwapChain* sc, UINT syncInterval, UINT
     ApplyVSyncOverride(syncInterval, flags);
     HRESULT hr = o_Present(sc, syncInterval, flags);
     if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
-        LimitFrameRate(GetSwapChainHwnd(sc));
+        HWND hwnd = GetSwapChainHwnd(sc);
+        NotifyInternalSizeSync(hwnd);
+        LimitFrameRate(hwnd);
     }
     return hr;
 }
@@ -103,7 +107,9 @@ HRESULT STDMETHODCALLTYPE Hk_Present1(IDXGISwapChain1* sc, UINT syncInterval, UI
     ApplyVSyncOverride(syncInterval, flags);
     HRESULT hr = o_Present1(sc, syncInterval, flags, params);
     if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
-        LimitFrameRate(GetSwapChainHwnd(sc));
+        HWND hwnd = GetSwapChainHwnd(sc);
+        NotifyInternalSizeSync(hwnd);
+        LimitFrameRate(hwnd);
     }
     return hr;
 }
@@ -114,6 +120,17 @@ HRESULT STDMETHODCALLTYPE Hk_SetFullscreenState(IDXGISwapChain* sc, BOOL fullscr
         return S_OK;
     }
     return o_SetFullscreenState(sc, fullscreen, target);
+}
+
+HRESULT STDMETHODCALLTYPE Hk_GetOutputDesc(IDXGIOutput* out, DXGI_OUTPUT_DESC* pDesc) {
+    HRESULT hr = o_GetOutputDesc(out, pDesc);
+    if (SUCCEEDED(hr) && pDesc && g_cfg.spoofDisplayResolution && g_cfg.hasResolutionOverride()) {
+        int left = g_cfg.hasPositionOverride() ? g_cfg.posX : pDesc->DesktopCoordinates.left;
+        int top  = g_cfg.hasPositionOverride() ? g_cfg.posY : pDesc->DesktopCoordinates.top;
+        pDesc->DesktopCoordinates = { left, top, left + g_cfg.width, top + g_cfg.height };
+        LogOnce("dxgi_output_desc", "[DXGI] Spoofed IDXGIOutput::GetDesc DesktopCoordinates to %dx%d", g_cfg.width, g_cfg.height);
+    }
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE Hk_GetDisplayModeList(
@@ -196,8 +213,9 @@ void ComputeDxgiBackbufferSize(UINT origW, UINT origH, UINT& outW, UINT& outH) {
 }
 
 HRESULT STDMETHODCALLTYPE Hk_ResizeBuffers(IDXGISwapChain* sc, UINT count, UINT width, UINT height, DXGI_FORMAT fmt, UINT flags) {
-    if (g_cfg.hasResolutionOverride() && width > 0 && height > 0) {
+    if (g_cfg.hasResolutionOverride()) {
         ComputeDxgiBackbufferSize(width, height, width, height);
+        LogOnce("dxgi_resize_buffers", "[DXGI] Forced ResizeBuffers backbuffer to %ux%u", width, height);
     }
     return o_ResizeBuffers(sc, count, width, height, fmt, flags);
 }
@@ -236,11 +254,13 @@ HRESULT STDMETHODCALLTYPE Hk_CreateSwapChain(IDXGIFactory* factory, IUnknown* de
     if (desc) {
         local = *desc;
         if (g_cfg.forceWindowed) local.Windowed = TRUE;
-        if (g_cfg.hasResolutionOverride()) {
-            ComputeDxgiBackbufferSize(local.BufferDesc.Width, local.BufferDesc.Height,
-                                      local.BufferDesc.Width, local.BufferDesc.Height);
-        }
         if (local.OutputWindow) RegisterGameWindow(local.OutputWindow);
+        if (g_cfg.hasResolutionOverride()) {
+            UINT origW = local.BufferDesc.Width, origH = local.BufferDesc.Height;
+            ComputeDxgiBackbufferSize(origW, origH, local.BufferDesc.Width, local.BufferDesc.Height);
+            LogOnce("dxgi_sc_res", "[DXGI] Forced CreateSwapChain backbuffer %ux%u -> %ux%u",
+                    origW, origH, local.BufferDesc.Width, local.BufferDesc.Height);
+        }
         desc = &local;
     }
     HRESULT hr = o_CreateSwapChain(factory, device, desc, outSc);
@@ -255,11 +275,14 @@ HRESULT STDMETHODCALLTYPE Hk_CreateSwapChainForHwnd(
     const DXGI_SWAP_CHAIN_DESC1* desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fsDesc,
     IDXGIOutput* restrictOutput, IDXGISwapChain1** outSc) {
     DXGI_SWAP_CHAIN_DESC1 localDesc{};
+    if (hwnd) RegisterGameWindow(hwnd);
     if (desc) {
         localDesc = *desc;
         if (g_cfg.hasResolutionOverride()) {
-            ComputeDxgiBackbufferSize(localDesc.Width, localDesc.Height,
-                                      localDesc.Width, localDesc.Height);
+            UINT origW = localDesc.Width, origH = localDesc.Height;
+            ComputeDxgiBackbufferSize(origW, origH, localDesc.Width, localDesc.Height);
+            LogOnce("dxgi_sc_hwnd_res", "[DXGI] Forced CreateSwapChainForHwnd backbuffer %ux%u -> %ux%u",
+                    origW, origH, localDesc.Width, localDesc.Height);
         }
         if (g_cfg.keepAspectRatio &&
             (localDesc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD ||
@@ -275,7 +298,6 @@ HRESULT STDMETHODCALLTYPE Hk_CreateSwapChainForHwnd(
         localFs.Windowed = TRUE;
         fsDesc = &localFs;
     }
-    if (hwnd) RegisterGameWindow(hwnd);
     HRESULT hr = o_CreateSwapChainForHwnd(factory, device, hwnd, desc, fsDesc, restrictOutput, outSc);
     if (SUCCEEDED(hr) && outSc && *outSc) {
         HookSwapChain(*outSc, hwnd);
@@ -295,6 +317,7 @@ void HookFactory(void* factoryPtr) {
         if (SUCCEEDED(f0->EnumAdapters(0, &adapter)) && adapter) {
             IDXGIOutput* output = nullptr;
             if (SUCCEEDED(adapter->EnumOutputs(0, &output)) && output) {
+                HookVtableSlot(output, 7, reinterpret_cast<void*>(&Hk_GetOutputDesc),      &o_GetOutputDesc,      "IDXGIOutput::GetDesc");
                 HookVtableSlot(output, 8, reinterpret_cast<void*>(&Hk_GetDisplayModeList), &o_GetDisplayModeList, "IDXGIOutput::GetDisplayModeList");
                 output->Release();
             }
@@ -337,11 +360,13 @@ HRESULT WINAPI Hk_D3D11CreateDeviceAndSwapChain(
     if (desc) {
         local = *desc;
         if (g_cfg.forceWindowed) local.Windowed = TRUE;
-        if (g_cfg.hasResolutionOverride()) {
-            ComputeDxgiBackbufferSize(local.BufferDesc.Width, local.BufferDesc.Height,
-                                      local.BufferDesc.Width, local.BufferDesc.Height);
-        }
         if (local.OutputWindow) RegisterGameWindow(local.OutputWindow);
+        if (g_cfg.hasResolutionOverride()) {
+            UINT origW = local.BufferDesc.Width, origH = local.BufferDesc.Height;
+            ComputeDxgiBackbufferSize(origW, origH, local.BufferDesc.Width, local.BufferDesc.Height);
+            LogOnce("dxgi_sc_res", "[DXGI] Forced CreateSwapChain backbuffer %ux%u -> %ux%u",
+                    origW, origH, local.BufferDesc.Width, local.BufferDesc.Height);
+        }
         desc = &local;
     }
     HRESULT hr = o_D3D11CreateDeviceAndSwapChain(adapter, driverType, sw, flags, levels, numLevels, sdkVersion, desc, outSc, outDev, outLevel, outCtx);

@@ -4,8 +4,10 @@
 namespace ngw {
 
 void InstallWindowHooks();
+void ApplyProcessDpiAwareness();
 void RegisterGameWindow(HWND hwnd);
 void ApplyWindowSettings(HWND hwnd);
+void NotifyInternalSizeSync(HWND hwnd);
 void TickAutoHideCursor();
 HWND GetTrackedGameWindow();
 HWND RealGetForegroundWindow();

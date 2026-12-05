@@ -18,6 +18,7 @@ std::unordered_set<void*> g_hookedVtables;
 
 using Direct3DCreate9_t   = IDirect3D9* (WINAPI*)(UINT);
 using Direct3DCreate9Ex_t = HRESULT (WINAPI*)(UINT, IDirect3D9Ex**);
+using GetAdapterDisplayMode_t = HRESULT (STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDISPLAYMODE*);
 
 using CreateDevice_t   = HRESULT (STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 using CreateDeviceEx_t = HRESULT (STDMETHODCALLTYPE*)(IDirect3D9Ex*, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, D3DDISPLAYMODEEX*, IDirect3DDevice9Ex**);
@@ -28,6 +29,7 @@ using ResetEx_t        = HRESULT (STDMETHODCALLTYPE*)(IDirect3DDevice9Ex*, D3DPR
 
 Direct3DCreate9_t   o_Direct3DCreate9   = nullptr;
 Direct3DCreate9Ex_t o_Direct3DCreate9Ex = nullptr;
+GetAdapterDisplayMode_t o_GetAdapterDisplayMode = nullptr;
 CreateDevice_t      o_CreateDevice      = nullptr;
 CreateDeviceEx_t    o_CreateDeviceEx    = nullptr;
 Reset_t             o_Reset             = nullptr;
@@ -123,7 +125,10 @@ HRESULT STDMETHODCALLTYPE Hk_Present(IDirect3DDevice9* dev, const RECT* src, con
                 aspectDst.right - aspectDst.left, aspectDst.bottom - aspectDst.top);
     }
     HRESULT hr = o_Present(dev, src, dst, wnd, dirty);
-    if (SUCCEEDED(hr)) LimitFrameRate(wnd);
+    if (SUCCEEDED(hr)) {
+        NotifyInternalSizeSync(wnd);
+        LimitFrameRate(wnd);
+    }
     return hr;
 }
 
@@ -136,7 +141,10 @@ HRESULT STDMETHODCALLTYPE Hk_PresentEx(IDirect3DDevice9Ex* dev, const RECT* src,
                 aspectDst.right - aspectDst.left, aspectDst.bottom - aspectDst.top);
     }
     HRESULT hr = o_PresentEx(dev, src, dst, wnd, dirty, flags);
-    if (SUCCEEDED(hr)) LimitFrameRate(wnd);
+    if (SUCCEEDED(hr)) {
+        NotifyInternalSizeSync(wnd);
+        LimitFrameRate(wnd);
+    }
     return hr;
 }
 
@@ -176,10 +184,21 @@ HRESULT STDMETHODCALLTYPE Hk_CreateDeviceEx(
     return hr;
 }
 
+HRESULT STDMETHODCALLTYPE Hk_GetAdapterDisplayMode(IDirect3D9* d3d, UINT adapter, D3DDISPLAYMODE* pMode) {
+    HRESULT hr = o_GetAdapterDisplayMode(d3d, adapter, pMode);
+    if (SUCCEEDED(hr) && pMode && g_cfg.spoofDisplayResolution && g_cfg.hasResolutionOverride()) {
+        pMode->Width  = static_cast<UINT>(g_cfg.width);
+        pMode->Height = static_cast<UINT>(g_cfg.height);
+        LogOnce("d3d9_disp_mode", "[D3D9] Spoofed GetAdapterDisplayMode to %ux%u", pMode->Width, pMode->Height);
+    }
+    return hr;
+}
+
 IDirect3D9* WINAPI Hk_Direct3DCreate9(UINT sdkVersion) {
     IDirect3D9* d3d = o_Direct3DCreate9(sdkVersion);
     if (d3d) {
-        HookVtableSlot(d3d, 16, reinterpret_cast<void*>(&Hk_CreateDevice), &o_CreateDevice, "IDirect3D9::CreateDevice");
+        HookVtableSlot(d3d, 8,  reinterpret_cast<void*>(&Hk_GetAdapterDisplayMode), &o_GetAdapterDisplayMode, "IDirect3D9::GetAdapterDisplayMode");
+        HookVtableSlot(d3d, 16, reinterpret_cast<void*>(&Hk_CreateDevice),          &o_CreateDevice,          "IDirect3D9::CreateDevice");
     }
     return d3d;
 }
@@ -187,8 +206,9 @@ IDirect3D9* WINAPI Hk_Direct3DCreate9(UINT sdkVersion) {
 HRESULT WINAPI Hk_Direct3DCreate9Ex(UINT sdkVersion, IDirect3D9Ex** outD3D) {
     HRESULT hr = o_Direct3DCreate9Ex(sdkVersion, outD3D);
     if (SUCCEEDED(hr) && outD3D && *outD3D) {
-        HookVtableSlot(*outD3D, 16, reinterpret_cast<void*>(&Hk_CreateDevice),   &o_CreateDevice,   "IDirect3D9::CreateDevice");
-        HookVtableSlot(*outD3D, 20, reinterpret_cast<void*>(&Hk_CreateDeviceEx), &o_CreateDeviceEx, "IDirect3D9Ex::CreateDeviceEx");
+        HookVtableSlot(*outD3D, 8,  reinterpret_cast<void*>(&Hk_GetAdapterDisplayMode), &o_GetAdapterDisplayMode, "IDirect3D9::GetAdapterDisplayMode");
+        HookVtableSlot(*outD3D, 16, reinterpret_cast<void*>(&Hk_CreateDevice),          &o_CreateDevice,          "IDirect3D9::CreateDevice");
+        HookVtableSlot(*outD3D, 20, reinterpret_cast<void*>(&Hk_CreateDeviceEx),        &o_CreateDeviceEx,        "IDirect3D9Ex::CreateDeviceEx");
     }
     return hr;
 }
