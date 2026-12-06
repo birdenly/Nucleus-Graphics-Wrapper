@@ -1,38 +1,34 @@
 # Nucleus-Graphics-Wrapper
 
-**Nucleus-Graphics-Wrapper** is an ASI plugin for [Nucleus Co-op](https://github.com/SplitScreen-Me/splitscreenme-nucleus) or standalone that combines cross-API solutions for games, helping fix or add features that the game natively doesn't support.
+Nucleus-Graphics-Wrapper is an ASI plugin for [Nucleus Co-op](https://github.com/SplitScreen-Me/splitscreenme-nucleus) or standalone use that fixes or adds window, display, focus, FPS, and controller features that a game does not support on its own.
 
-Inspired by techniques from [Special K](https://github.com/SpecialKO/SpecialK), [ThirteenAG Wrappers](https://github.com/ThirteenAG/), [dxwrapper](https://github.com/elishacloud/dxwrapper), and [d3d8to9](https://github.com/crosire/d3d8to9).
+Works with DirectX 6/7 (DirectDraw), DirectX 8 (with optional built-in [d3d8to9](https://github.com/crosire/d3d8to9)), DirectX 9, DirectX 10/11/12, and OpenGL.
+
+Inspired by [Special K](https://github.com/SpecialKO/SpecialK), [ThirteenAG Wrappers](https://github.com/ThirteenAG/), [dxwrapper](https://github.com/elishacloud/dxwrapper), and [d3d8to9](https://github.com/crosire/d3d8to9).
 
 If you want to give a thanks: https://ko-fi.com/birden. No perks or help will be given to this, Ko-fi is actually for different non-AI projects I do.
 
 ---
 
-## Features
+## What It Does
 
-- **Unified Multi-API Hooks:**
-  - **DXGI (DX10 / DX11 / DX12):** Hooks `CreateSwapChain`, `CreateSwapChainForHwnd`, `D3D11CreateDeviceAndSwapChain`, `Present`, `Present1`, `SetFullscreenState`, `ResizeBuffers`, `ResizeTarget`, and `IDXGIOutput::GetDisplayModeList` (injects/filters custom split-screen resolutions).
-  - **Direct3D 9 / 9Ex:** Hooks `Direct3DCreate9(Ex)`, `CreateDevice(Ex)`, `Present(Ex)`, and `Reset(Ex)`.
-  - **Direct3D 8 (x86) + Built-in `crosire/d3d8to9`:** Hooks `Direct3DCreate8`, `CreateDevice`, `Present`, and `Reset` natively, or translates Direct3D 8 directly to Direct3D 9 (`D3D8to9=1`) using the embedded `crosire/d3d8to9` source (zero external DLLs).
-  - **DirectDraw / Direct3D 6 & 7 (x86):** Hooks `DirectDrawCreate(Ex)`, `SetCooperativeLevel` (windowed `DDSCL_NORMAL`), `SetDisplayMode`, `CreateSurface`, and primary surface `Flip`/`Blt` for FPS limiting (also works seamlessly on top of `dxwrapper` / `dgVoodoo 2` via our D3D9/DXGI hooks).
-  - **OpenGL:** Hooks `wglSwapBuffers` and `wglSwapIntervalEXT`.
-- **Win32 Window & Display Control:** Forces windowed + borderless style, blocks exclusive fullscreen (`ChangeDisplaySettings*` `CDS_FULLSCREEN`), locks window size/position/style, and optionally spoofs `GetSystemMetrics` screen dimensions for split-screen resolutions.
-- **Background Focus, Anti Mouse-Hijack & Cursor Control:** Spoofs `GetForegroundWindow` / `GetActiveWindow` / `GetFocus`, blocks window deactivation messages (`WM_ACTIVATE`, `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_KILLFOCUS`) via `WndProc` subclassing, unconfines `ClipCursor`, prevents old games from hijacking the mouse or blocking Alt+Tab (`PreventMouseHijack=1`: forces DirectInput `DISCL_NONEXCLUSIVE` and blocks `SetCursorPos`/`SetCapture` when unfocused), hides duplicate cursors (`HideCursor`), or auto-hides the cursor after inactivity (`AutoHideCursor`).
-- **Hybrid Low-Jitter FPS Limiter:** Uses `QueryPerformanceCounter` + high-resolution waitable timer + sub-millisecond spin-wait, with separate `FPSLimit` and `BackgroundFPSLimit`.
-- **Per-Instance XInput Filtering (`[Input.XInput]`):** Hooks all XInput DLLs (`xinput1_4`, `xinput1_3`, `xinput9_1_0`, `xinput1_2`, `xinput1_1`, including ordinal 100 `XInputGetStateEx`) so only the configured controller slots (`AllowedSlots`) can access the game, with optional `Rehook`.
-- **Clean Per-Run Logging:** Recreates `NucleusGraphics.log` on every launch and deduplicates repeated hook hits.
+- **Window & Resolution:** Forces games into windowed or borderless mode, locks the window size and position, forces the internal resolution to match, and can keep the aspect ratio with black bars so the image does not stretch.
+- **Background Focus & Mouse:** Keeps games running normally when they are not the active window, stops them from trapping or stealing the mouse cursor, and fixes broken Alt+Tab in older games.
+- **FPS Limiter & VSync:** Caps frame rate (with an optional separate cap when unfocused) and lets you force VSync on or off.
+- **Controller Isolation:** Lets you restrict which Xbox/XInput controller slots (`0`–`3`) each game window can see.
+- **Hook Confirmation & Logs:** Plays a short chime when the wrapper attaches to the game and writes a clean `NucleusGraphics.log` on each run. This idea came from XinputPlus, for a more general and easier way to identify if it hooked for the user.
 
 ---
 
-## Installation
+## How to Use
 
 1. Download `Nucleus-Graphics-Wrapper.zip` from the [Releases](../../releases) page.
-2. Select the binary matching your game's architecture:
+2. Pick the `.asi` file that matches your game:
    - 64-bit games: `x64\NucleusGraphicsWrapper.asi`
    - 32-bit games: `x86\NucleusGraphicsWrapper.asi`
-3. Place `NucleusGraphicsWrapper.asi` and `NucleusGraphics.ini` alongside the game's main `.exe`.
-4. Install [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader):
-   - Place the ASI Loader DLL in the same folder, renamed to a DLL loaded by the game (e.g. `dinput8.dll`, `dsound.dll`, `winmm.dll`).
+3. Copy `NucleusGraphicsWrapper.asi` and `NucleusGraphics.ini` into the game's folder (next to the `.exe`).
+4. Install [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) in the same folder, renamed to a DLL the game loads (for example `dinput8.dll`, `dsound.dll`, or `winmm.dll`).
+5. Edit `NucleusGraphics.ini` to enable the options you need.
 
 ---
 
@@ -84,45 +80,54 @@ AllowedSlots=0,1,2,3
 EnableLog=1
 ```
 
-| Section / Key | Description |
+### Options Explained
+
+| Option | What it does |
 |---|---|
-| `Window.ForceWindowed` | Forces windowed mode across DX8/DX9/DXGI and blocks `ChangeDisplaySettings(CDS_FULLSCREEN)`. |
-| `Window.Borderless` | Strips window borders/titlebar (`WS_POPUP`). |
-| `Window.Width` / `Height` | Overrides window, swapchain, and DXGI mode-list resolution when both are `> 0` (`0` = disabled). |
-| `Window.PosX` / `PosY` | Forces window position when either is non-zero (`0, 0` = disabled). |
-| `Window.AlwaysOnTop` | Keeps the game window topmost. |
-| `Window.SpoofDisplayResolution` | Spoofs desktop/monitor resolution queries (`GetSystemMetrics`, `GetMonitorInfo`, `EnumDisplaySettings`, `IDXGIOutput::GetDesc`, `IDirect3D9::GetAdapterDisplayMode`) and filters DXGI display modes above `Width` × `Height`. |
-| `Window.KeepAspectRatio` | Prevents stretched rendering by keeping the aspect ratio with black bars (letterbox/pillarbox) via D3D8/D3D9 `Present` dest rect and DXGI `ASPECT_RATIO_STRETCH`. |
-| `Window.AspectRatio` | Target decimal aspect ratio when `KeepAspectRatio=1` (`0` = auto from game backbuffer, or decimal e.g. `1.777`, `1.333`). |
-| `Window.ForceDpiAware` | Enables Per-Monitor DPI Awareness v2 (`0` = off, `1` = on; useful for older games on 125%/150% Windows scaling). |
-| `FrameRate.FPSLimit` | Target FPS (`0` = unlimited). |
-| `FrameRate.BackgroundFPSLimit` | Optional FPS limit when unfocused (`0` = same as `FPSLimit`, `-1` = unlimited). |
+| `Window.ForceWindowed` | Forces the game to run in windowed mode instead of exclusive fullscreen. |
+| `Window.Borderless` | Removes the window title bar and borders. |
+| `Window.Width` / `Height` | Forces the window and game resolution (`0` = leave as game default). |
+| `Window.PosX` / `PosY` | Moves and locks the window to a specific screen position (`0, 0` = disabled). |
+| `Window.AlwaysOnTop` | Keeps the game window above other windows. |
+| `Window.SpoofDisplayResolution` | Makes the game think your monitor's resolution is `Width` × `Height` (helps games in borderless fullscreen or games that hide split-screen resolutions). |
+| `Window.KeepAspectRatio` | Keeps the original proportions using black bars instead of stretching the image. |
+| `Window.AspectRatio` | Custom aspect ratio when `KeepAspectRatio=1` (`0` = automatic, or a decimal like `1.777` for 16:9 or `1.333` for 4:3). |
+| `Window.ForceDpiAware` | Disables Windows DPI scaling for the game (`1` = on; useful for older games on 125%/150% display scaling). |
+| `FrameRate.FPSLimit` | Maximum FPS (`0` = unlimited). |
+| `FrameRate.BackgroundFPSLimit` | Maximum FPS when the window is in the background (`0` = same as `FPSLimit`, `-1` = unlimited). |
 | `FrameRate.VSync` | `-1` = game default, `0` = force off, `1` = force on. |
-| `Focus.FakeForeground` | Spoofs `GetForegroundWindow`, `GetActiveWindow`, and `GetFocus` to the game window. |
-| `Focus.BlockDeactivateMessages` | Blocks `WM_ACTIVATE(WA_INACTIVE)`, `WM_ACTIVATEAPP(FALSE)`, `WM_NCACTIVATE(FALSE)`, `WM_KILLFOCUS`. |
-| `Focus.UnconfineCursor` | Prevents the game from trapping the mouse cursor with `ClipCursor`. |
-| `Focus.PreventMouseHijack` | Forces DirectInput `DISCL_NONEXCLUSIVE` (fixes broken Alt+Tab in legacy games) and blocks `SetCursorPos`/`SetCapture` when unfocused. |
-| `Misc.AutoHideCursor` | Automatically hides the Windows cursor after 3s of mouse inactivity and shows it again on mouse movement. |
-| `Misc.HookSound` | Plays a short, soft chime when the wrapper hooks the game renderer (`1` = on, `0` = off). |
-| `Graphics.D3D8to9` | On x86 DX8 games, translates Direct3D 8 to Direct3D 9 using built-in `crosire/d3d8to9` (no external DLL needed). |
-| `Input.XInput.Enable` | Enables XInput controller slot filtering for this instance (`0` = off, `1` = on). |
-| `Input.XInput.Rehook` | Periodically re-applies XInput hooks in case another wrapper or SDK overwrites them. |
-| `Input.XInput.AllowedSlots` | Comma-separated controller slots (`0`–`3`) allowed to reach this instance (all others report disconnected). |
+| `Focus.FakeForeground` | Tells the game its window is always active so it does not pause in the background. |
+| `Focus.BlockDeactivateMessages` | Ignores Windows messages that tell the game it lost focus. |
+| `Focus.UnconfineCursor` | Stops the game from locking the mouse cursor inside its window. |
+| `Focus.PreventMouseHijack` | Prevents older games from stealing the mouse or breaking Alt+Tab when unfocused. |
+| `Misc.AutoHideCursor` | Hides the Windows mouse cursor after 3 seconds of inactivity and shows it again when you move the mouse. |
+| `Misc.HookSound` | Plays a short sound when the wrapper hooks into the game (`1` = on, `0` = off). |
+| `Graphics.Hook*` | Enables or disables hooks for each graphics API (`DXGI`, `D3D9`, `D3D8`, `DDraw`, `OpenGL`). |
+| `Graphics.D3D8to9` | For 32-bit DirectX 8 games: translates DirectX 8 to DirectX 9 using built-in `d3d8to9` by [crosire](https://github.com/crosire) (no extra DLL needed). |
+| `Input.XInput.Enable` | Turns on controller slot filtering for this game window (`1` = on, `0` = off). |
+| `Input.XInput.Rehook` | Re-applies the controller filter if another mod or overlay overwrites it. |
+| `Input.XInput.AllowedSlots` | Which controller slots (`0`–`3`) this window can use, separated by commas (the rest appear disconnected). |
+| `Logging.EnableLog` | Writes `NucleusGraphics.log` next to the `.asi` on each launch (`1` = on, `0` = off). |
 
 ---
 
 ## Building from Source
 
-Prerequisites:
-- Windows with Visual Studio 2019/2022/vNext (with C++ Desktop Development tools installed).
+Requires Windows and Visual Studio 2019/2022 with C++ Desktop Development tools.
 
-To build both `x64` and `x86` binaries:
 ```cmd
 build.bat
 ```
-Output binaries are generated in `bin\x64\NucleusGraphicsWrapper.asi` and `bin\x86\NucleusGraphicsWrapper.asi`.
 
-To run the automated Win32 + DXGI/D3D11 + FPS limiter smoke tests:
+Outputs `bin\x64\NucleusGraphicsWrapper.asi` and `bin\x86\NucleusGraphicsWrapper.asi`.
+
+To run the smoke tests:
 ```cmd
 python tests\smoke_test.py
 ```
+
+---
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE). Third-party libraries under `third_party/` keep their original licenses.
