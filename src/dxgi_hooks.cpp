@@ -1,4 +1,5 @@
 #include "dxgi_hooks.hpp"
+#include "banner.hpp"
 #include "config.hpp"
 #include "fps_limiter.hpp"
 #include "log.hpp"
@@ -92,10 +93,13 @@ HWND GetSwapChainHwnd(IDXGISwapChain* sc) {
 
 HRESULT STDMETHODCALLTYPE Hk_Present(IDXGISwapChain* sc, UINT syncInterval, UINT flags) {
     LogOnce("dxgi_present", "[DXGI] Present active");
+    HWND hwnd = GetSwapChainHwnd(sc);
+    if (!(flags & DXGI_PRESENT_TEST)) {
+        PlayHookSound();
+    }
     ApplyVSyncOverride(syncInterval, flags);
     HRESULT hr = o_Present(sc, syncInterval, flags);
     if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
-        HWND hwnd = GetSwapChainHwnd(sc);
         NotifyInternalSizeSync(hwnd);
         LimitFrameRate(hwnd);
     }
@@ -104,10 +108,13 @@ HRESULT STDMETHODCALLTYPE Hk_Present(IDXGISwapChain* sc, UINT syncInterval, UINT
 
 HRESULT STDMETHODCALLTYPE Hk_Present1(IDXGISwapChain1* sc, UINT syncInterval, UINT flags, const DXGI_PRESENT_PARAMETERS* params) {
     LogOnce("dxgi_present1", "[DXGI] Present1 active");
+    HWND hwnd = GetSwapChainHwnd(sc);
+    if (!(flags & DXGI_PRESENT_TEST)) {
+        PlayHookSound();
+    }
     ApplyVSyncOverride(syncInterval, flags);
     HRESULT hr = o_Present1(sc, syncInterval, flags, params);
     if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
-        HWND hwnd = GetSwapChainHwnd(sc);
         NotifyInternalSizeSync(hwnd);
         LimitFrameRate(hwnd);
     }

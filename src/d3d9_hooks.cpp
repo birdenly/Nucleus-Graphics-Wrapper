@@ -1,4 +1,5 @@
 #include "d3d9_hooks.hpp"
+#include "banner.hpp"
 #include "config.hpp"
 #include "fps_limiter.hpp"
 #include "log.hpp"
@@ -118,6 +119,7 @@ HRESULT STDMETHODCALLTYPE Hk_ResetEx(IDirect3DDevice9Ex* dev, D3DPRESENT_PARAMET
 
 HRESULT STDMETHODCALLTYPE Hk_Present(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     LogOnce("d3d9_present", "[D3D9] Present active");
+    PlayHookSound();
     RECT aspectDst{};
     if (!dst && ComputeD3D9DestRect(wnd, aspectDst)) {
         dst = &aspectDst;
@@ -134,6 +136,7 @@ HRESULT STDMETHODCALLTYPE Hk_Present(IDirect3DDevice9* dev, const RECT* src, con
 
 HRESULT STDMETHODCALLTYPE Hk_PresentEx(IDirect3DDevice9Ex* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty, DWORD flags) {
     LogOnce("d3d9_presentex", "[D3D9Ex] PresentEx active");
+    PlayHookSound();
     RECT aspectDst{};
     if (!dst && ComputeD3D9DestRect(wnd, aspectDst)) {
         dst = &aspectDst;

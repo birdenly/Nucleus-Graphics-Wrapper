@@ -65,7 +65,7 @@ PreventMouseHijack=1
 
 [Misc]
 AutoHideCursor=0
-ShowHookBanner=1
+HookSound=1
 
 [Graphics]
 HookDXGI=1
@@ -103,7 +103,7 @@ EnableLog=1
 | `Focus.UnconfineCursor` | Prevents the game from trapping the mouse cursor with `ClipCursor`. |
 | `Focus.PreventMouseHijack` | Forces DirectInput `DISCL_NONEXCLUSIVE` (fixes broken Alt+Tab in legacy games) and blocks `SetCursorPos`/`SetCapture` when unfocused. |
 | `Misc.AutoHideCursor` | Automatically hides the Windows cursor after 3s of mouse inactivity and shows it again on mouse movement. |
-| `Misc.ShowHookBanner` | Shows a temporary red `"Nucleus Graphics Wrapper Hooked"` banner at the top-left of the game window on startup (`1` = on). |
+| `Misc.HookSound` | Plays a short, soft chime when the wrapper hooks the game renderer (`1` = on, `0` = off). |
 | `Graphics.D3D8to9` | On x86 DX8 games, translates Direct3D 8 to Direct3D 9 using built-in `crosire/d3d8to9` (no external DLL needed). |
 | `Input.XInput.Enable` | Enables XInput controller slot filtering for this instance (`0` = off, `1` = on). |
 | `Input.XInput.Rehook` | Periodically re-applies XInput hooks in case another wrapper or SDK overwrites them. |

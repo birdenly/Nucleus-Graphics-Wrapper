@@ -1,114 +1,87 @@
 #include "banner.hpp"
 #include "config.hpp"
 #include "log.hpp"
+#include <windows.h>
+#include <mmsystem.h>
 #include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <vector>
 
 namespace ngw {
 namespace {
 
-std::atomic<bool> g_bannerShown{false};
-constexpr DWORD kBannerDurationMs = 4000;
-constexpr COLORREF kColorKey = RGB(0, 0, 0);
+std::atomic<bool> g_soundPlayed{false};
 
-LRESULT CALLBACK BannerWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (msg == WM_PAINT) {
-        PAINTSTRUCT ps{};
-        HDC hdc = BeginPaint(hwnd, &ps);
-        RECT rc{};
-        GetClientRect(hwnd, &rc);
+std::vector<uint8_t> BuildChimeWav() {
+    constexpr uint32_t sampleRate = 44100;
+    constexpr uint32_t totalMs    = 280;
+    constexpr uint32_t numSamples = (sampleRate * totalMs) / 1000;
+    constexpr uint32_t dataBytes  = numSamples * sizeof(int16_t);
+    constexpr uint32_t riffSize   = 36 + dataBytes;
+    constexpr double   kTwoPi     = 6.28318530717958647692;
 
-        HBRUSH bg = CreateSolidBrush(kColorKey);
-        FillRect(hdc, &rc, bg);
-        DeleteObject(bg);
+    std::vector<uint8_t> wav(44 + dataBytes, 0);
+    auto writeU32 = [&](size_t off, uint32_t v) { std::memcpy(wav.data() + off, &v, 4); };
+    auto writeU16 = [&](size_t off, uint16_t v) { std::memcpy(wav.data() + off, &v, 2); };
 
-        HFONT font = CreateFontW(
-            -18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-        HFONT oldFont = static_cast<HFONT>(SelectObject(hdc, font));
+    std::memcpy(wav.data() + 0,  "RIFF", 4);
+    writeU32(4, riffSize);
+    std::memcpy(wav.data() + 8,  "WAVE", 4);
+    std::memcpy(wav.data() + 12, "fmt ", 4);
+    writeU32(16, 16);                 // PCM header size
+    writeU16(20, 1);                  // PCM format
+    writeU16(22, 1);                  // Mono
+    writeU32(24, sampleRate);
+    writeU32(28, sampleRate * 2);     // Byte rate
+    writeU16(32, 2);                  // Block align
+    writeU16(34, 16);                 // Bits per sample
+    std::memcpy(wav.data() + 36, "data", 4);
+    writeU32(40, dataBytes);
 
-        SetBkMode(hdc, TRANSPARENT);
-        const wchar_t* text = L"Nucleus Graphics Wrapper Hooked";
+    int16_t* pcm = reinterpret_cast<int16_t*>(wav.data() + 44);
+    constexpr double amp = 7200.0; // ~22% peak volume (clean & gentle)
 
-        // Subtle dark offset for readability without blending into color key
-        RECT shadowRc = rc;
-        OffsetRect(&shadowRc, 1, 1);
-        SetTextColor(hdc, RGB(20, 4, 4));
-        DrawTextW(hdc, text, -1, &shadowRc, DT_LEFT | DT_TOP | DT_SINGLELINE);
+    for (uint32_t i = 0; i < numSamples; ++i) {
+        double t = static_cast<double>(i) / static_cast<double>(sampleRate);
+        double sample = 0.0;
 
-        SetTextColor(hdc, RGB(255, 42, 42));
-        DrawTextW(hdc, text, -1, &rc, DT_LEFT | DT_TOP | DT_SINGLELINE);
+        // Note 1: C6 (1046.5 Hz), 0..140ms
+        if (t < 0.140) {
+            double env = (t < 0.004) ? (t / 0.004) : std::exp(-(t - 0.004) * 26.0);
+            sample += env * (std::sin(kTwoPi * 1046.5 * t) + 0.15 * std::sin(kTwoPi * 2093.0 * t));
+        }
 
-        SelectObject(hdc, oldFont);
-        DeleteObject(font);
-        EndPaint(hwnd, &ps);
-        return 0;
+        // Note 2: G6 (1568.0 Hz), 85..280ms
+        if (t >= 0.085) {
+            double t2 = t - 0.085;
+            double env = (t2 < 0.004) ? (t2 / 0.004) : std::exp(-(t2 - 0.004) * 18.0);
+            sample += env * (std::sin(kTwoPi * 1568.0 * t2) + 0.12 * std::sin(kTwoPi * 3136.0 * t2));
+        }
+
+        double scaled = sample * amp;
+        if (scaled > 32767.0)  scaled = 32767.0;
+        if (scaled < -32768.0) scaled = -32768.0;
+        pcm[i] = static_cast<int16_t>(scaled);
     }
-    return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    return wav;
 }
 
-DWORD WINAPI BannerThread(LPVOID param) {
-    HWND gameWnd = static_cast<HWND>(param);
-
-    WNDCLASSEXW wc{};
-    wc.cbSize = sizeof(wc);
-    wc.lpfnWndProc = BannerWndProc;
-    wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"NGW_HookBannerClass";
-    RegisterClassExW(&wc);
-
-    int x = 12, y = 10;
-    if (gameWnd && IsWindow(gameWnd)) {
-        RECT gr{};
-        if (GetWindowRect(gameWnd, &gr)) {
-            x = gr.left + 12;
-            y = gr.top + 10;
-        }
-    }
-
-    HWND overlay = CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-        wc.lpszClassName, L"", WS_POPUP,
-        x, y, 360, 32, nullptr, nullptr, wc.hInstance, nullptr);
-    if (!overlay) return 0;
-
-    SetLayeredWindowAttributes(overlay, kColorKey, 0, LWA_COLORKEY);
-    ShowWindow(overlay, SW_SHOWNOACTIVATE);
-    UpdateWindow(overlay);
-
-    ULONGLONG start = GetTickCount64();
-    MSG msg{};
-    while (GetTickCount64() - start < kBannerDurationMs) {
-        while (PeekMessageW(&msg, overlay, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-        // Keep aligned to game window top-left if Nucleus moves it during startup
-        if (gameWnd && IsWindow(gameWnd)) {
-            RECT gr{};
-            if (GetWindowRect(gameWnd, &gr)) {
-                int nx = gr.left + 12;
-                int ny = gr.top + 10;
-                if (nx != x || ny != y) {
-                    x = nx;
-                    y = ny;
-                    SetWindowPos(overlay, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
-                }
-            }
-        }
-        Sleep(30);
-    }
-
-    DestroyWindow(overlay);
+DWORD WINAPI SoundThread(LPVOID) {
+    std::vector<uint8_t> wav = BuildChimeWav();
+    PlaySoundW(reinterpret_cast<LPCWSTR>(wav.data()), nullptr, SND_MEMORY | SND_SYNC | SND_NODEFAULT);
     return 0;
 }
 
 } // namespace
 
-void TriggerHookBanner(HWND gameWnd) {
-    if (!g_cfg.showHookBanner) return;
-    if (g_bannerShown.exchange(true)) return;
-    HANDLE t = CreateThread(nullptr, 0, BannerThread, gameWnd, 0, nullptr);
+void PlayHookSound() {
+    if (!g_cfg.hookSound) return;
+    if (g_soundPlayed.exchange(true, std::memory_order_acq_rel)) return;
+    Log("[Misc] Playing hook confirmation sound");
+    HANDLE t = CreateThread(nullptr, 0, SoundThread, nullptr, 0, nullptr);
     if (t) CloseHandle(t);
 }
 

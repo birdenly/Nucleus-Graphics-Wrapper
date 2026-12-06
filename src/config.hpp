@@ -34,7 +34,7 @@ struct Config {
 
     // [Misc]
     bool autoHideCursor          = false; // Hide cursor after inactivity, show on mouse move
-    bool showHookBanner          = true;  // Show temporary red "Nucleus Graphics Wrapper Hooked" top-left banner
+    bool hookSound               = true;  // Play a short chime when the wrapper hooks the renderer
 
     // [Graphics]
     bool hookDXGI               = true;  // DX10 / DX11 / DX12

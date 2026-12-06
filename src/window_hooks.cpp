@@ -532,7 +532,6 @@ void RegisterGameWindow(HWND hwnd) {
     }
     SubclassGameWindow(hwnd);
     ApplyWindowSettings(hwnd);
-    TriggerHookBanner(hwnd);
 }
 
 void ApplyWindowSettings(HWND hwnd) {

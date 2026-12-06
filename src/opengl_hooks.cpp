@@ -1,4 +1,5 @@
 #include "opengl_hooks.hpp"
+#include "banner.hpp"
 #include "config.hpp"
 #include "fps_limiter.hpp"
 #include "log.hpp"
@@ -48,7 +49,10 @@ BOOL WINAPI Hk_wglSwapBuffers(HDC hdc) {
     }
 
     BOOL ok = o_wglSwapBuffers(hdc);
-    if (ok) LimitFrameRate(wnd);
+    if (ok) {
+        PlayHookSound();
+        LimitFrameRate(wnd);
+    }
     return ok;
 }
 

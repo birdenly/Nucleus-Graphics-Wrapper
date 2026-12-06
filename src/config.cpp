@@ -72,7 +72,7 @@ void LoadConfig(const std::wstring& iniPath) {
 
     // [Misc]
     g_cfg.autoHideCursor          = ReadBool(p, L"Misc", L"AutoHideCursor", false);
-    g_cfg.showHookBanner          = ReadBool(p, L"Misc", L"ShowHookBanner", true);
+    g_cfg.hookSound               = ReadBool(p, L"Misc", L"HookSound", true);
 
     // [Graphics]
     g_cfg.hookDXGI   = ReadBool(p, L"Graphics", L"HookDXGI", true);
