@@ -46,6 +46,7 @@ AlwaysOnTop=0
 SpoofDisplayResolution=0
 KeepAspectRatio=0
 AspectRatio=0
+OverrideBackBuffer=1
 ForceDpiAware=0
 
 [FrameRate]
@@ -92,6 +93,7 @@ EnableLog=1
 | `Window.SpoofDisplayResolution` | Makes the game think your monitor's resolution is `Width` × `Height` (helps games in borderless fullscreen or games that hide split-screen resolutions). |
 | `Window.KeepAspectRatio` | Keeps the original proportions using black bars instead of stretching the image. |
 | `Window.AspectRatio` | Custom aspect ratio when `KeepAspectRatio=1` (`0` = automatic, or a decimal like `1.777` for 16:9 or `1.333` for 4:3). |
+| `Window.OverrideBackBuffer` | Forces the D3D8/D3D9/DXGI backbuffer to `Width` × `Height` (`1` = default). Set to `0` for older games that hardcode their viewport so the game renders at its own resolution and `Present()` scales to the window. |
 | `Window.ForceDpiAware` | Disables Windows DPI scaling for the game (`1` = on; useful for older games on 125%/150% display scaling). |
 | `FrameRate.FPSLimit` | Maximum FPS (`0` = unlimited). |
 | `FrameRate.BackgroundFPSLimit` | Maximum FPS when the window is in the background (`0` = same as `FPSLimit`, `-1` = unlimited). |

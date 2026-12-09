@@ -82,7 +82,7 @@ void PatchPresentParams8(D3DPRESENT_PARAMETERS8* pp) {
         pp->FullScreen_PresentationInterval = 0; // Must be 0 (DEFAULT) in windowed mode on D3D8
         if (pp->SwapEffect == kD3DSwapEffectFlip) pp->SwapEffect = kD3DSwapEffectDiscard;
     }
-    if (g_cfg.hasResolutionOverride()) {
+    if (g_cfg.hasResolutionOverride() && g_cfg.overrideBackBuffer) {
         if (g_cfg.keepAspectRatio) {
             double aspect = g_cfg.aspectRatio > 0.0 ? g_cfg.aspectRatio : g_d3d8GameAspect.load();
             RECT fitted{};

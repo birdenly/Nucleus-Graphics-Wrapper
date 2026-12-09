@@ -16,6 +16,7 @@ struct Config {
     bool spoofDisplayResolution = false;
     bool keepAspectRatio        = false; // Preserve aspect ratio with black bars (letterbox/pillarbox)
     double aspectRatio          = 0.0;   // 0 = auto from game's backbuffer, or decimal e.g. 1.777, 1.333
+    bool overrideBackBuffer     = true;  // 1 = force D3D8/D3D9/DXGI backbuffer to Width x Height; 0 = keep game's backbuffer and let Present() scale to the window
     bool forceDpiAware          = false; // Enable Per-Monitor DPI Awareness v2 (useful on 125%/150% Windows scaling)
 
     bool hasResolutionOverride() const { return width > 0 && height > 0; }

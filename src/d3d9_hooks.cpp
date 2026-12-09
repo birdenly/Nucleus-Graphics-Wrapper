@@ -67,7 +67,7 @@ void PatchPresentParams(D3DPRESENT_PARAMETERS* pp) {
         pp->FullScreen_RefreshRateInHz = 0;
         if (pp->SwapEffect == D3DSWAPEFFECT_FLIP) pp->SwapEffect = D3DSWAPEFFECT_DISCARD;
     }
-    if (g_cfg.hasResolutionOverride()) {
+    if (g_cfg.hasResolutionOverride() && g_cfg.overrideBackBuffer) {
         if (g_cfg.keepAspectRatio) {
             double aspect = g_cfg.aspectRatio > 0.0 ? g_cfg.aspectRatio : g_d3d9GameAspect.load();
             RECT fitted{};
@@ -128,7 +128,7 @@ HRESULT STDMETHODCALLTYPE Hk_Present(IDirect3DDevice9* dev, const RECT* src, con
     }
     HRESULT hr = o_Present(dev, src, dst, wnd, dirty);
     if (SUCCEEDED(hr)) {
-        NotifyInternalSizeSync(wnd);
+        if (g_cfg.overrideBackBuffer) NotifyInternalSizeSync(wnd);
         LimitFrameRate(wnd);
     }
     return hr;
@@ -145,7 +145,7 @@ HRESULT STDMETHODCALLTYPE Hk_PresentEx(IDirect3DDevice9Ex* dev, const RECT* src,
     }
     HRESULT hr = o_PresentEx(dev, src, dst, wnd, dirty, flags);
     if (SUCCEEDED(hr)) {
-        NotifyInternalSizeSync(wnd);
+        if (g_cfg.overrideBackBuffer) NotifyInternalSizeSync(wnd);
         LimitFrameRate(wnd);
     }
     return hr;

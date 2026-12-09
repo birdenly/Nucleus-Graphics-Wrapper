@@ -100,7 +100,7 @@ HRESULT STDMETHODCALLTYPE Hk_Present(IDXGISwapChain* sc, UINT syncInterval, UINT
     ApplyVSyncOverride(syncInterval, flags);
     HRESULT hr = o_Present(sc, syncInterval, flags);
     if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
-        NotifyInternalSizeSync(hwnd);
+        if (g_cfg.overrideBackBuffer) NotifyInternalSizeSync(hwnd);
         LimitFrameRate(hwnd);
     }
     return hr;
@@ -115,7 +115,7 @@ HRESULT STDMETHODCALLTYPE Hk_Present1(IDXGISwapChain1* sc, UINT syncInterval, UI
     ApplyVSyncOverride(syncInterval, flags);
     HRESULT hr = o_Present1(sc, syncInterval, flags, params);
     if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST)) {
-        NotifyInternalSizeSync(hwnd);
+        if (g_cfg.overrideBackBuffer) NotifyInternalSizeSync(hwnd);
         LimitFrameRate(hwnd);
     }
     return hr;
@@ -201,7 +201,7 @@ void ComputeDxgiBackbufferSize(UINT origW, UINT origH, UINT& outW, UINT& outH) {
     if (origW > 0 && origH > 0 && g_dxgiGameAspect.load() <= 0.0) {
         g_dxgiGameAspect.store(static_cast<double>(origW) / static_cast<double>(origH));
     }
-    if (!g_cfg.hasResolutionOverride()) {
+    if (!g_cfg.hasResolutionOverride() || !g_cfg.overrideBackBuffer) {
         outW = origW;
         outH = origH;
         return;
@@ -220,7 +220,7 @@ void ComputeDxgiBackbufferSize(UINT origW, UINT origH, UINT& outW, UINT& outH) {
 }
 
 HRESULT STDMETHODCALLTYPE Hk_ResizeBuffers(IDXGISwapChain* sc, UINT count, UINT width, UINT height, DXGI_FORMAT fmt, UINT flags) {
-    if (g_cfg.hasResolutionOverride()) {
+    if (g_cfg.hasResolutionOverride() && g_cfg.overrideBackBuffer) {
         ComputeDxgiBackbufferSize(width, height, width, height);
         LogOnce("dxgi_resize_buffers", "[DXGI] Forced ResizeBuffers backbuffer to %ux%u", width, height);
     }
